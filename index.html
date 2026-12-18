@@ -131,36 +131,29 @@ button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 <p class="foot">프로토타입 · 성균공부방 Share via AI 「너구리 해시섬」 · 택배 번호와 순서는 SSE2029 자료구조와알고리즘 Hashing Part 1·2 강의자료 예제를 따름</p>
 </main>
 
-<script>
+<script type="module">
+import {code,bits,hk,probe,lhAddr,put,split} from './js/hashing.js';
 {
+// 챕터 = 하루. day는 CLAUDE.md 진행 계획의 일차 번호(보너스는 0). locked는 준비 중인 날의 주제.
 const CH=[
- {id:'div',name:'첫 배달',type:'div',b:7,keys:[17,12,22,27,10],who:'우체국장 펭귄',
+ {id:'div',day:1,name:'첫 배달',type:'div',b:7,keys:[17,12,22,27,10],who:'우체국장 펭귄',
   story:'어서 와요, 새내기 배달부! 우리 섬 배송 규칙은 딱 하나예요: 택배 번호 % 7 = 집 번호. 집마다 택배를 하나만 둘 수 있어요.',q:'이 택배는 몇 번 집으로?'},
- {id:'lp',name:'옆집 맡기기',type:'probe',mode:'lin',b:7,keys:[1,4,5,8,15,10],who:'우체국장 펭귄',
+ {id:'lp',day:2,name:'옆집 맡기기',type:'probe',mode:'lin',b:7,keys:[1,4,5,8,15,10],who:'우체국장 펭귄',
   story:'집이 차 있으면 바로 옆집에 맡겨요(선형 탐사). 한 집 지날 때마다 한 걸음! 택배가 최종적으로 놓일 집을 고르세요.',q:'이 택배는 결국 어느 집에?'},
- {id:'qp',name:'건너뛰기 배달',type:'probe',mode:'quad',b:7,keys:[1,8,15,3,10],who:'우체국장 펭귄',
+ {id:'qp',day:3,name:'건너뛰기 배달',type:'probe',mode:'quad',b:7,keys:[1,8,15,3,10],who:'우체국장 펭귄',
   story:'옆집에만 맡기니까 한 동네에 택배가 몰렸죠(클러스터링)? 오늘은 1², 2², 3²칸씩 건너뛰어 맡겨요(이차 탐사).',q:'이 택배는 결국 어느 집에?'},
- {id:'lh',name:'한 채씩 증축',type:'lh',keys:['C5','B0','D0','A3','B3','D6','A7'],start:[['A0','B4'],['A1','B5'],['C2'],['C3']],who:'공사반장 비버',
+ {id:'ch',day:4,name:'창고 쌓기',locked:'체이닝'},
+ {id:'re',day:5,name:'섬 대이사',locked:'정적 해싱 재해싱'},
+ {id:'lh',day:6,name:'한 채씩 증축',type:'lh',keys:['C5','B0','D0','A3','B3','D6','A7'],start:[['A0','B4'],['A1','B5'],['C2'],['C3']],who:'공사반장 비버',
   story:'섬이 붐벼서 집을 늘려야 해! 집마다 2칸, 넘치면 집 앞 창고에 쌓아. 그리고 증축은 넘친 집이 아니라 공사 표지판(q)이 서 있는 집부터 한 채씩이야. 택배 번호는 글자 3비트(A=100 B=101 C=110 D=111)+숫자 3비트!',q:'이 택배는 어느 집으로?'},
- {id:'ch',name:'창고 쌓기',locked:'체이닝 · 준비 중'},
- {id:'ex',name:'안내판 확장',locked:'extendible hashing · 준비 중'},
- {id:'fs',name:'낚시 대회',locked:'보너스: 정렬 · 준비 중'}];
+ {id:'ex',day:7,name:'안내판 확장',locked:'extendible hashing'},
+ {id:'fs',day:0,name:'낚시 대회',locked:'정렬 알고리즘 비교'}];
 const ROOF=['#f2a3a0','#f6c177','#9fd3a8','#8fc6e8','#c7a8e6','#f2b6d3','#e8d27a','#a9c7a0'];
 const $=s=>document.querySelector(s);
-const LB={A:4,B:5,C:6,D:7};
-const code=k=>(LB[k[0]]<<3)|(+k[1]);
-const bits=(n,w)=>n.toString(2).padStart(w,'0');
-const hk=(k,p)=>code(k)&((1<<p)-1);
 const S={c:0,i:0,phase:'ask',hp:3,steps:0,done:new Set()};
-
-function probe(T,k,b,mode){const h=k%b,path=[],lim=mode==='quad'?(b-1)/2:b-1;
-  for(let i=0;i<=lim;i++){const j=mode==='quad'?(h+i*i)%b:(h+i)%b;path.push(j);if(T[j]==null)return{h,path,at:j}}
-  return{h,path,at:-1}}
-function lhAddr(L,k){const a=hk(k,L.r);return a<L.q?hk(k,L.r+1):a}
-function put(B,i,k){B[i]=B[i]||{s:[],o:[]};if(B[i].s.length<2){B[i].s.push(k);return false}B[i].o.push(k);return true}
-function split(L){const i=L.q,ni=(1<<L.r)+L.q,all=[...L.B[i].s,...L.B[i].o];L.B[i]={s:[],o:[]};L.B[ni]={s:[],o:[]};
-  const moves=all.map(k=>{const t=hk(k,L.r+1);put(L.B,t,k);return{k,t}});
-  const info={i,ni,r:L.r,moves};L.q++;if(L.q===1<<L.r){L.r++;L.q=0;info.wrap=true}return info}
+const dayLabel=C=>C.day?`${C.day}일차`:'보너스';
+// n번 챕터 다음의 열린(준비 중이 아닌) 챕터 번호, 없으면 -1
+const nextOpen=n=>{for(let j=n+1;j<CH.length;j++)if(!CH[j].locked)return j;return -1};
 
 let T,L,last=null;
 function start(n){S.c=n;S.i=0;S.hp=3;S.steps=0;S.phase='ask';last=null;const C=CH[n];
@@ -211,14 +204,14 @@ function next(){const C=CH[S.c];if(S.phase==='dead'){start(S.c);return}
 function slot(v,cls){return `<div class="slot${v!=null?' k':''}${cls||''}">${v??''}</div>`}
 function house(i,inner,cls,label){return `<button class="house${cls}" data-i="${i}" style="--r:${ROOF[i%ROOF.length]}" aria-label="${i}번 집"><span class="roof"></span><span class="body"><span class="door">${label}</span>${inner}</span>`}
 function render(){const C=CH[S.c];
-  $('#days').innerHTML=CH.map((c,n)=>c.locked?`<button class="day" disabled title="${c.locked}"><b>${c.name}</b> · ${c.locked}</button>`:`<button class="day${S.done.has(c.id)?' done':''}" data-c="${n}" aria-current="${n===S.c}"><b>${n+1}일차</b> ${c.name}</button>`).join('');
+  $('#days').innerHTML=CH.map((c,n)=>c.locked?`<button class="day" disabled title="${c.locked} · 준비 중"><b>${dayLabel(c)}</b> ${c.name} · 준비 중</button>`:`<button class="day${S.done.has(c.id)?' done':''}" data-c="${n}" aria-current="${n===S.c}"><b>${dayLabel(c)}</b> ${c.name}</button>`).join('');
   const clear=S.phase==='clear';
-  $('#prog').textContent=clear?`${S.c+1}일차 완료`:`${S.c+1}일차 · 택배 ${S.i+1}/${C.keys.length}`;
+  $('#prog').textContent=clear?`${dayLabel(C)} 완료`:`${dayLabel(C)} · 택배 ${S.i+1}/${C.keys.length}`;
   $('#steps').textContent=S.steps;
   $('#hp').innerHTML='기운'+[0,1,2].map(n=>`<i class="${n<S.hp?'':'off'}"></i>`).join('');
   const k=C.keys[Math.min(S.i,C.keys.length-1)];
   $('#parcel').innerHTML=clear?'<span class="parcel">끝!</span>':`<span class="parcel">${k}${C.type==='lh'?`<small>${bits(code(k),6)}</small>`:''}</span>`;
-  $('#vars').innerHTML=C.type==='lh'?`r = <b>${L.r}</b> · q = <b>${L.q}</b> · 집 <b>${(1<<L.r)+L.q}</b>채`:`집 <b>${C.b}</b>채 · 한 칸씩`;
+  $('#vars').innerHTML=C.type==='lh'?`r = <b>${L.r}</b> · q = <b>${L.q}</b> · 집 <b>${(1<<L.r)+L.q}</b>채`:`집 <b>${C.b}</b>채 · 집마다 택배 1개`;
   $('#who').textContent=C.who;$('#story').textContent=C.story;
   $('#q').textContent=clear?'오늘 배달 끝! 다음 날로 넘어가요.':S.phase==='split'?'넘쳤어요! 이번에 증축할 집은?':S.phase==='dead'?'':C.q;
   let h='<div class="town">';
@@ -230,12 +223,12 @@ function render(){const C=CH[S.c];
   else{h+=T.map((v,i)=>{const w=last&&last.path&&last.path.includes(i),at=last&&(last.at===i||last.hit===i);
       return house(i,slot(v,last&&last.at===i?' new':''),`${w?' walk':''}${at?' hit':''}`,`${i}번`)+'</button>'}).join('')+'</div>'}
   $('#town').innerHTML=h;
-  const ni=S.c+1<CH.length&&!CH[S.c+1].locked;
-  $('#ctrl').innerHTML=S.phase==='next'?'<button class="nb" id="go">다음 택배 ▶</button>':S.phase==='dead'?'<button class="nb" id="go">다시 하기</button>':clear?(ni?'<button class="nb" id="nd">다음 날로 ▶</button>':'<span>공개된 날을 모두 마쳤어요! 창고 쌓기, 안내판 확장, 낚시 대회는 준비 중이에요.</span>'):''}
+  const ni=nextOpen(S.c)>=0;
+  $('#ctrl').innerHTML=S.phase==='next'?'<button class="nb" id="go">다음 택배 ▶</button>':S.phase==='dead'?'<button class="nb" id="go">다시 하기</button>':clear?(ni?'<button class="nb" id="nd">다음 날로 ▶</button>':`<span>공개된 날을 모두 마쳤어요! 준비 중인 날: ${CH.filter(c=>c.locked).map(c=>c.name).join(', ')}</span>`):''}
 
 document.addEventListener('click',e=>{const d=e.target.closest('[data-c]');if(d){start(+d.dataset.c);return}
   const b=e.target.closest('.house[data-i]');if(b){pick(+b.dataset.i);return}
-  if(e.target.closest('#go'))next();if(e.target.closest('#nd'))start(S.c+1)});
+  if(e.target.closest('#go'))next();if(e.target.closest('#nd'))start(nextOpen(S.c))});
 start(0);
 }
 </script>
