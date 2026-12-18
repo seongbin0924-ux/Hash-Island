@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>너구리 해시섬</title>
+<meta name="claude:search" content="너구리 해시섬은 자료구조 해싱을 포근한 섬 마을 배달 게임으로 배우는 웹 학습 게임입니다. 배달부 너구리가 번호 붙은 택배를 규칙에 따라 집(버킷)에 배달하며 나눗셈 해시, 선형 탐사, 이차 탐사, 리니어 해싱(한 채씩 증축)을 익힙니다. 파스텔톤 바다와 잔디, 지붕 색이 다른 작은 집들, 대화창으로 그려집니다. 해시 테이블 시뮬레이터, 알고리즘 교육용 캐주얼 게임과 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 포근하고 다정한 마을 게임, 그러나 계산은 강의자료대로 정확
+   IDEA: 섬 마을의 집 한 줄 = 해시 테이블, 택배 상자 = 키, 배달부 너구리 = 플레이어
+   PICTURE: 바다 위 잔디 섬, 지붕 색이 다른 집들(클릭 가능), 가방 멘 너구리와 택배
+   COLOUR and TYPE: 바다 청록, 잔디 연두, 모래, 산호색 포인트 / Jua 제목, Gowun Dodum 본문, Plex Mono 비트
+   LAYOUT: 상단 날짜·기운 띠, 섬 장면(집들), 그 아래 대화창과 버튼, 옆(좁으면 아래) 배달 일지 */
+:root{color-scheme:light dark;--sky:light-dark(#dff4f3,#0f2430);--sea:light-dark(#7fd0d3,#1d4d5a);--grass:light-dark(#a8d98a,#35623a);--sand:light-dark(#f5e6bd,#3d3527);--paper:light-dark(#fffaf0,#211f1b);--ink:light-dark(#3a2f27,#f3ebdf);--mute:light-dark(#7a6a5c,#b7a998);--coral:light-dark(#e8604c,#ff8a73);--box:light-dark(#d9a066,#c48a52);--line:light-dark(#e4d5b7,#4a4236)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.6 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.jua{font-family:"Jua",sans-serif;font-weight:400;line-height:1.05;text-wrap:balance}
+.mono{font-family:"IBM Plex Mono",monospace;font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:16px max(4vw,16px)}
+.top h1{margin:0;font-size:clamp(32px,5vw,46px);color:var(--coral)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.chip{padding:6px 14px;border-radius:999px;background:var(--paper);border:2px solid var(--line);font-size:15px;white-space:nowrap}
+.chip b{font-family:"Jua";font-weight:400;font-size:18px;color:var(--coral)}
+.hp i{display:inline-block;width:12px;height:12px;margin-left:3px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--coral)}
+.hp i.off{background:var(--line)}
+.days{display:flex;gap:8px;overflow-x:auto;padding:0 max(4vw,16px) 12px}
+.day{flex:none;min-height:44px;padding:6px 14px;border-radius:14px;border:2px solid var(--line);background:var(--paper);font-size:15px}
+.day b{font-family:"Jua";font-weight:400}
+.day[aria-current=true]{border-color:var(--coral);box-shadow:0 3px 0 var(--coral)}
+.day.done::after{content:" ✓";color:#3c9a5f}
+.day:disabled{opacity:.55;cursor:not-allowed;border-style:dashed}
+</style>
+<header class="top">
+  <h1>너구리 해시섬</h1>
+  <div class="stats"><span class="chip" id="prog"></span><span class="chip">걸음 <b id="steps">0</b></span><span class="chip hp" id="hp" aria-label="남은 기운"></span></div>
+</header>
+<nav class="days" id="days" aria-label="날짜(챕터) 선택"></nav>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:18px;padding:0 max(4vw,16px) 36px;max-width:1240px;margin:0 auto}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.scene{position:relative;border-radius:28px;overflow:hidden;background:radial-gradient(120% 60% at 50% 115%,var(--sand) 0 46%,transparent 47%),radial-gradient(140% 80% at 50% 120%,var(--grass) 0 60%,transparent 61%),var(--sea);padding:22px 18px 26px;min-height:340px}
+.waves{position:absolute;inset:0 0 auto 0;height:70px;opacity:.5;pointer-events:none}
+.cast{position:relative;display:flex;align-items:flex-end;gap:14px;margin-bottom:12px}
+.cast svg{width:96px;height:104px;flex:none}
+.parcel{display:inline-flex;flex-direction:column;align-items:center;padding:8px 14px 6px;border-radius:8px;background:var(--box);color:#3a2a17;font-family:"Jua";font-size:28px;line-height:1;box-shadow:inset 0 -5px 0 rgba(0,0,0,.18);position:relative}
+.parcel::before{content:"";position:absolute;inset:0 calc(50% - 4px);background:rgba(255,255,255,.35)}
+.parcel small{font:500 12px "IBM Plex Mono",monospace;margin-top:4px;position:relative}
+.vars{font-size:14px;color:var(--ink);background:var(--paper);border-radius:12px;padding:6px 12px;margin-left:auto;align-self:center}
+.vars b{color:var(--coral);font-family:"Jua";font-weight:400;font-size:17px}
+.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+</style>
+<main class="wrap">
+<section>
+<div class="scene" id="scene">
+  <svg class="waves" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 Q50 15 100 30 T200 30 T300 30 T400 30 T500 30 T600 30" fill="none" stroke="#fff" stroke-width="3"/><path d="M0 55 Q50 40 100 55 T200 55 T300 55 T400 55 T500 55 T600 55" fill="none" stroke="#fff" stroke-width="2"/></svg>
+  <div class="cast">
+    <svg viewBox="0 0 96 104" aria-label="배달부 너구리"><ellipse cx="48" cy="100" rx="30" ry="4" fill="#000" opacity=".15"/><path d="M70 80 q22 -6 18 -26 q-4 10 -16 12 Z" fill="#8a7563"/><path d="M80 62 l6 -2 M78 70 l7 0" stroke="#3a2f27" stroke-width="3"/><ellipse cx="46" cy="76" rx="24" ry="22" fill="#9c8775"/><ellipse cx="46" cy="82" rx="14" ry="13" fill="#efe3d2"/><path d="M30 60 l14 26" stroke="#e8604c" stroke-width="5"/><rect x="40" y="80" width="20" height="16" rx="4" fill="#e8604c"/><rect x="46" y="84" width="8" height="4" rx="1" fill="#fffaf0"/><circle cx="46" cy="40" r="24" fill="#9c8775"/><path d="M26 28 l-4 -14 l14 8 Z M66 28 l4 -14 l-14 8 Z" fill="#9c8775"/><path d="M27 42 q10 -10 19 0 q9 -10 19 0 q-3 10 -19 8 q-16 2 -19 -8 Z" fill="#3a2f27"/><circle cx="37" cy="42" r="4" fill="#fffaf0"/><circle cx="55" cy="42" r="4" fill="#fffaf0"/><circle cx="37.5" cy="42.5" r="2" fill="#000"/><circle cx="55.5" cy="42.5" r="2" fill="#000"/><ellipse cx="46" cy="53" rx="9" ry="6" fill="#efe3d2"/><circle cx="46" cy="51" r="2.5" fill="#3a2f27"/><path d="M24 24 q22 -16 44 0 l2 6 h-48 Z" fill="#3e7cc4"/><rect x="20" y="28" width="52" height="5" rx="2" fill="#2f5f99"/><circle cx="46" cy="20" r="3" fill="#ffd36e"/></svg>
+    <div id="parcel"></div>
+    <div class="vars" id="vars"></div>
+  </div>
+  <div id="town"></div>
+</div>
+
+<style>
+.town{display:flex;flex-wrap:wrap;gap:12px 10px;justify-content:center;position:relative}
+.house{display:flex;flex-direction:column;align-items:center;width:86px;padding:0;border:0;background:none;transition:transform .15s}
+.house:hover{transform:translateY(-4px)}
+.roof{width:96px;height:34px;clip-path:polygon(50% 0,100% 100%,0 100%);background:var(--r)}
+.body{width:78px;background:var(--paper);border:3px solid var(--r);border-top:0;border-radius:0 0 10px 10px;padding:6px 6px 8px;display:flex;flex-direction:column;gap:4px;align-items:center}
+.door{font:500 13px "IBM Plex Mono",monospace;color:var(--mute)}
+.slot{width:100%;min-height:28px;border-radius:6px;border:2px dashed var(--line);display:grid;place-items:center;font-family:"Jua";font-size:19px}
+.slot.k{border:0;background:var(--box);color:#3a2a17;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.slot.new{animation:drop .45s}
+@keyframes drop{from{transform:translateY(-26px);opacity:0}}
+.store{width:100%;display:flex;flex-direction:column;gap:3px;padding-top:4px;border-top:3px double var(--line)}
+.store span{font-size:11px;color:var(--mute);text-align:center}
+.store .slot{min-height:22px;font-size:16px}
+.house.walk .body{box-shadow:0 0 0 3px #ffd36e}
+.house.hit .body{box-shadow:0 0 0 4px var(--coral)}
+.house.built{animation:rise .6s}
+@keyframes rise{from{transform:scaleY(.2);transform-origin:bottom;opacity:0}}
+.sign{margin-top:4px;font-family:"Jua";font-size:14px;color:#3a2a17;background:#ffd36e;padding:1px 8px;border-radius:4px;box-shadow:0 3px 0 #b38a2d}
+.legend{font-size:14px;color:var(--ink);text-align:center;margin:14px 0 0;position:relative}
+</style>
+
+<style>
+.talk{margin-top:14px;background:var(--paper);border:3px solid var(--line);border-radius:22px;padding:16px 20px;position:relative}
+.talk .who{position:absolute;top:-16px;left:18px;font-family:"Jua";font-size:17px;background:var(--coral);color:#fff;padding:2px 14px;border-radius:999px}
+.talk p{margin:6px 0 0}
+.q{font-family:"Jua";font-size:22px;margin-top:10px!important}
+.msg{min-height:1.6em;font-weight:600}
+.msg.ok{color:#2f8a52}.msg.no{color:var(--coral)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.nb{min-height:44px;padding:8px 20px;border:0;border-radius:14px;background:var(--coral);color:#fff;font-family:"Jua";font-size:18px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+</style>
+<div class="talk">
+  <span class="who" id="who">우체국장 펭귄</span>
+  <p id="story"></p>
+  <p class="q" id="q"></p>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <div class="btns" id="ctrl"></div>
+</div>
+</section>
+
+<style>
+.diary{background:var(--paper);border:3px solid var(--line);border-radius:22px;padding:16px;max-height:680px;overflow:auto;align-self:start}
+.diary h2{margin:0 0 10px;font-size:26px}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.log li{font-size:15px;padding:9px 12px;border-radius:12px;background:var(--sky);border-left:5px solid #7bc48f}
+.log li.bad{border-left-color:var(--coral)}
+.log li.sys{border-left-color:#ffd36e}
+.foot{grid-column:1/-1;font-size:13px;color:var(--mute);margin:0}
+</style>
+<aside class="diary">
+  <h2>배달 일지</h2>
+  <ul class="log" id="log"></ul>
+</aside>
+<p class="foot">프로토타입 · 성균공부방 Share via AI 「너구리 해시섬」 · 택배 번호와 순서는 SSE2029 자료구조와알고리즘 Hashing Part 1·2 강의자료 예제를 따름</p>
+</main>
+
+<script>
+{
+const CH=[
+ {id:'div',name:'첫 배달',type:'div',b:7,keys:[17,12,22,27,10],who:'우체국장 펭귄',
+  story:'어서 와요, 새내기 배달부! 우리 섬 배송 규칙은 딱 하나예요: 택배 번호 % 7 = 집 번호. 집마다 택배를 하나만 둘 수 있어요.',q:'이 택배는 몇 번 집으로?'},
+ {id:'lp',name:'옆집 맡기기',type:'probe',mode:'lin',b:7,keys:[1,4,5,8,15,10],who:'우체국장 펭귄',
+  story:'집이 차 있으면 바로 옆집에 맡겨요(선형 탐사). 한 집 지날 때마다 한 걸음! 택배가 최종적으로 놓일 집을 고르세요.',q:'이 택배는 결국 어느 집에?'},
+ {id:'qp',name:'건너뛰기 배달',type:'probe',mode:'quad',b:7,keys:[1,8,15,3,10],who:'우체국장 펭귄',
+  story:'옆집에만 맡기니까 한 동네에 택배가 몰렸죠(클러스터링)? 오늘은 1², 2², 3²칸씩 건너뛰어 맡겨요(이차 탐사).',q:'이 택배는 결국 어느 집에?'},
+ {id:'lh',name:'한 채씩 증축',type:'lh',keys:['C5','B0','D0','A3','B3','D6','A7'],start:[['A0','B4'],['A1','B5'],['C2'],['C3']],who:'공사반장 비버',
+  story:'섬이 붐벼서 집을 늘려야 해! 집마다 2칸, 넘치면 집 앞 창고에 쌓아. 그리고 증축은 넘친 집이 아니라 공사 표지판(q)이 서 있는 집부터 한 채씩이야. 택배 번호는 글자 3비트(A=100 B=101 C=110 D=111)+숫자 3비트!',q:'이 택배는 어느 집으로?'},
+ {id:'ch',name:'창고 쌓기',locked:'체이닝 · 준비 중'},
+ {id:'ex',name:'안내판 확장',locked:'extendible hashing · 준비 중'},
+ {id:'fs',name:'낚시 대회',locked:'보너스: 정렬 · 준비 중'}];
+const ROOF=['#f2a3a0','#f6c177','#9fd3a8','#8fc6e8','#c7a8e6','#f2b6d3','#e8d27a','#a9c7a0'];
+const $=s=>document.querySelector(s);
+const LB={A:4,B:5,C:6,D:7};
+const code=k=>(LB[k[0]]<<3)|(+k[1]);
+const bits=(n,w)=>n.toString(2).padStart(w,'0');
+const hk=(k,p)=>code(k)&((1<<p)-1);
+const S={c:0,i:0,phase:'ask',hp:3,steps:0,done:new Set()};
+
+function probe(T,k,b,mode){const h=k%b,path=[],lim=mode==='quad'?(b-1)/2:b-1;
+  for(let i=0;i<=lim;i++){const j=mode==='quad'?(h+i*i)%b:(h+i)%b;path.push(j);if(T[j]==null)return{h,path,at:j}}
+  return{h,path,at:-1}}
+function lhAddr(L,k){const a=hk(k,L.r);return a<L.q?hk(k,L.r+1):a}
+function put(B,i,k){B[i]=B[i]||{s:[],o:[]};if(B[i].s.length<2){B[i].s.push(k);return false}B[i].o.push(k);return true}
+function split(L){const i=L.q,ni=(1<<L.r)+L.q,all=[...L.B[i].s,...L.B[i].o];L.B[i]={s:[],o:[]};L.B[ni]={s:[],o:[]};
+  const moves=all.map(k=>{const t=hk(k,L.r+1);put(L.B,t,k);return{k,t}});
+  const info={i,ni,r:L.r,moves};L.q++;if(L.q===1<<L.r){L.r++;L.q=0;info.wrap=true}return info}
+
+let T,L,last=null;
+function start(n){S.c=n;S.i=0;S.hp=3;S.steps=0;S.phase='ask';last=null;const C=CH[n];
+  if(C.type==='lh')L={r:2,q:0,B:C.start.map(s=>({s:[...s],o:[]}))};else T=Array(C.b).fill(null);
+  $('#log').innerHTML='';note('sys',`<b>${C.name}</b> 시작!`);setMsg('','');render()}
+function note(c,h){const li=document.createElement('li');li.className=c;li.innerHTML=h;$('#log').prepend(li)}
+function setMsg(c,t){const m=$('#msg');m.className='msg '+c;m.textContent=t}
+
+function answer(){const C=CH[S.c],k=C.keys[S.i];
+  if(C.type==='div')return k%C.b;
+  if(C.type==='probe')return probe(T,k,C.b,C.mode).at;
+  return S.phase==='ask'?lhAddr(L,k):L.q}
+function hint(){const C=CH[S.c],k=C.keys[S.i];
+  if(C.type==='div')return `${k}을(를) 7로 나눈 나머지를 구해봐요.`;
+  if(C.type==='probe')return `${k%7}번 집부터 ${C.mode==='lin'?'한 칸씩':'+1², +2², +3²칸씩'} 가며 빈 집을 찾아요.`;
+  if(S.phase==='ask')return `하위 ${L.r}비트를 먼저 보고, 그 값이 표지판(q=${L.q})보다 작으면 이미 증축된 집이니 ${L.r+1}비트로 다시 봐요.`;
+  return '넘친 집이 아니라 공사 표지판이 서 있는 집이 증축돼요!'}
+
+function pick(i){const C=CH[S.c];if(S.phase!=='ask'&&S.phase!=='split')return;const k=C.keys[S.i];
+  if(i!==answer()){S.hp--;const sc=$('#scene');sc.classList.remove('shake');void sc.offsetWidth;sc.classList.add('shake');
+    note('bad',`택배 <b>${k}</b> → ${i}번 집? 아니었어요. ${hint()}`);
+    if(S.hp<=0){S.phase='dead';setMsg('no','기운이 다 떨어졌어요. 집에서 한숨 자고 다시 해봐요!')}else setMsg('no',hint());render();return}
+  if(C.type==='div'){const h=k%C.b;
+    if(T[h]==null){T[h]=k;last={at:h};S.steps++;note('',`택배 <b>${k}</b>: <span class="mono">${k} % 7 = ${h}</span> → ${h}번 집 배달 완료.`);setMsg('ok',`정답! ${h}번 집에 배달했어요.`)}
+    else{last={hit:h};note('sys',`택배 <b>${k}</b>: <span class="mono">${k} % 7 = ${h}</span>인데 ${h}번 집엔 이미 ${T[h]}가 있어요. <b>충돌!</b> 내일은 옆집에 맡기는 법을 배워요.`);setMsg('ok',`정답! 그런데 ${h}번 집이 이미 차 있어요. 충돌!`)}
+    S.phase='next'}
+  else if(C.type==='probe'){const p=probe(T,k,C.b,C.mode);T[p.at]=k;last={at:p.at,path:p.path};S.steps+=p.path.length;
+    const st=p.path.map((j,n)=>C.mode==='quad'?`(${p.h}+${n}²)%7=${j}`:`(${p.h}+${n})%7=${j}`).join(' → ');
+    note('',`택배 <b>${k}</b>: <span class="mono">${st}</span> · ${p.path.length}걸음`);
+    setMsg('ok',p.path.length>1?`정답! ${p.path.length-1}번 헛걸음 뒤 ${p.at}번 집.`:`정답! 바로 ${p.at}번 집.`);S.phase='next'}
+  else if(S.phase==='ask'){const a=hk(k,L.r),t=lhAddr(L,k);
+    const why=a<L.q?`h(${k},${L.r}) = ${bits(a,L.r)} = ${a} &lt; q(${L.q}) → 이미 증축된 집 → h(${k},${L.r+1}) = ${bits(t,L.r+1)} = ${t}`:`h(${k},${L.r}) = ${bits(a,L.r)} = ${a} ≥ q(${L.q}) → 그대로 ${t}번`;
+    const ov=put(L.B,t,k);last={at:t};S.steps++;
+    note('',`택배 <b>${k}</b> <span class="mono">(${bits(code(k),6)})</span>: <span class="mono">${why}</span>${ov?` · 집이 꽉 차서 <b>창고</b>에 쌓았어요`:''}`);
+    if(ov){S.phase='split';setMsg('ok',`정답! 그런데 ${t}번 집이 넘쳤어요. 이제 증축할 집은?`)}else{S.phase='next';setMsg('ok',`정답! ${t}번 집에 자리가 있어서 공사는 없어요.`)}}
+  else{const info=split(L);last={built:info.ni,split:info.i};
+    const mv=info.moves.map(m=>`${m.k}: ${bits(hk(m.k,info.r+1),info.r+1)} → ${m.t}번`).join(', ');
+    const left=L.B[info.i].o.length;
+    note('sys',`<b>${info.i}번 집 증축</b> → 새 집 ${info.ni}번(= 2<sup>${info.r}</sup>+${info.i}) 완공! h(k,${info.r+1})로 이사: <span class="mono">${mv}</span>${left?` · 하위 ${info.r+1}비트가 같은 택배끼리 몰려서 ${info.i}번 창고는 아직 남았어요. 다음 바퀴에 다시 증축해야 풀려요!`:''}${info.wrap?` · 표지판이 한 바퀴를 다 돌았어요 → <b>r=${L.r}, q=0</b>`:` · 표지판 → ${L.q}번 집`}`);
+    setMsg('ok',`정답! ${info.i}번 집 옆에 ${info.ni}번 집이 새로 지어졌어요.`);S.phase='next'}
+  render()}
+
+function next(){const C=CH[S.c];if(S.phase==='dead'){start(S.c);return}
+  S.i++;S.phase='ask';last=null;setMsg('','');
+  if(S.i>=C.keys.length){S.done.add(C.id);S.phase='clear';note('sys',`<b>${C.name}</b> 끝! 오늘 걸음 ${S.steps}걸음, 남은 기운 ${S.hp}`)}
+  render()}
+
+function slot(v,cls){return `<div class="slot${v!=null?' k':''}${cls||''}">${v??''}</div>`}
+function house(i,inner,cls,label){return `<button class="house${cls}" data-i="${i}" style="--r:${ROOF[i%ROOF.length]}" aria-label="${i}번 집"><span class="roof"></span><span class="body"><span class="door">${label}</span>${inner}</span>`}
+function render(){const C=CH[S.c];
+  $('#days').innerHTML=CH.map((c,n)=>c.locked?`<button class="day" disabled title="${c.locked}"><b>${c.name}</b> · ${c.locked}</button>`:`<button class="day${S.done.has(c.id)?' done':''}" data-c="${n}" aria-current="${n===S.c}"><b>${n+1}일차</b> ${c.name}</button>`).join('');
+  const clear=S.phase==='clear';
+  $('#prog').textContent=clear?`${S.c+1}일차 완료`:`${S.c+1}일차 · 택배 ${S.i+1}/${C.keys.length}`;
+  $('#steps').textContent=S.steps;
+  $('#hp').innerHTML='기운'+[0,1,2].map(n=>`<i class="${n<S.hp?'':'off'}"></i>`).join('');
+  const k=C.keys[Math.min(S.i,C.keys.length-1)];
+  $('#parcel').innerHTML=clear?'<span class="parcel">끝!</span>':`<span class="parcel">${k}${C.type==='lh'?`<small>${bits(code(k),6)}</small>`:''}</span>`;
+  $('#vars').innerHTML=C.type==='lh'?`r = <b>${L.r}</b> · q = <b>${L.q}</b> · 집 <b>${(1<<L.r)+L.q}</b>채`:`집 <b>${C.b}</b>채 · 한 칸씩`;
+  $('#who').textContent=C.who;$('#story').textContent=C.story;
+  $('#q').textContent=clear?'오늘 배달 끝! 다음 날로 넘어가요.':S.phase==='split'?'넘쳤어요! 이번에 증축할 집은?':S.phase==='dead'?'':C.q;
+  let h='<div class="town">';
+  if(C.type==='lh'){const n=(1<<L.r)+L.q;
+    for(let i=0;i<n;i++){const b=L.B[i]||{s:[],o:[]},w=(i<L.q||i>=1<<L.r)?L.r+1:L.r,at=last&&last.at===i;
+      const inner=slot(b.s[0],at&&b.s.length===1?' new':'')+slot(b.s[1],at&&b.s.length===2&&!b.o.length?' new':'')+(b.o.length?`<div class="store"><span>창고</span>${b.o.map(x=>slot(x)).join('')}</div>`:'');
+      h+=house(i,inner,`${at?' hit':''}${last&&last.split===i?' walk':''}${last&&last.built===i?' built':''}`,bits(i,w))+(i===L.q?'<span class="sign">공사 표지판 q</span>':'')+'</button>'}
+    h+='</div><p class="legend">문패 숫자는 그 집이 보는 비트예요. 표지판보다 앞의 집과 새로 지은 집은 r+1비트, 나머지는 r비트.</p>'}
+  else{h+=T.map((v,i)=>{const w=last&&last.path&&last.path.includes(i),at=last&&(last.at===i||last.hit===i);
+      return house(i,slot(v,last&&last.at===i?' new':''),`${w?' walk':''}${at?' hit':''}`,`${i}번`)+'</button>'}).join('')+'</div>'}
+  $('#town').innerHTML=h;
+  const ni=S.c+1<CH.length&&!CH[S.c+1].locked;
+  $('#ctrl').innerHTML=S.phase==='next'?'<button class="nb" id="go">다음 택배 ▶</button>':S.phase==='dead'?'<button class="nb" id="go">다시 하기</button>':clear?(ni?'<button class="nb" id="nd">다음 날로 ▶</button>':'<span>공개된 날을 모두 마쳤어요! 창고 쌓기, 안내판 확장, 낚시 대회는 준비 중이에요.</span>'):''}
+
+document.addEventListener('click',e=>{const d=e.target.closest('[data-c]');if(d){start(+d.dataset.c);return}
+  const b=e.target.closest('.house[data-i]');if(b){pick(+b.dataset.i);return}
+  if(e.target.closest('#go'))next();if(e.target.closest('#nd'))start(S.c+1)});
+start(0);
+}
+</script>
+</body>
+</html>
