@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>너구리 해시섬 3D (시제품)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#fffaf0;--ink:#3a2f27;--mute:#7a6a5c;--coral:#e8604c;--line:#e4d5b7}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#cdeff0;color:var(--ink);font:17px/1.55 "Gowun Dodum",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+.jua{font-family:"Jua",sans-serif;font-weight:400}
+
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-family:"Jua";font-size:26px;color:var(--ink);background:#cdeff0;text-align:center;padding:24px;z-index:9}
+
+.hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:max(12px,env(safe-area-inset-top)) 16px 0;pointer-events:none}
+.hud h1{margin:0;font:400 clamp(24px,4vw,34px)/1 "Jua";color:var(--coral);text-shadow:0 2px 0 #fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.chip{padding:4px 12px;border-radius:999px;background:var(--paper);border:2px solid var(--line);font-size:15px;white-space:nowrap}
+.chip b{font-family:"Jua";font-weight:400;font-size:17px;color:var(--coral)}
+.hp i{display:inline-block;width:11px;height:11px;margin-left:3px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--coral)}
+.hp i.off{background:var(--line)}
+.help{flex:0 0 100%;margin:0;font-size:14px;pointer-events:none}
+.help span{display:inline-block;max-width:100%;background:rgba(255,250,240,.85);border-radius:12px;padding:5px 12px}
+
+.panel{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(640px,calc(100vw - 24px));background:var(--paper);border:3px solid var(--line);border-radius:22px;padding:14px 18px;box-shadow:0 6px 0 rgba(0,0,0,.08)}
+.panel p{margin:0}
+.talk{padding-top:20px}
+.who{position:absolute;top:-15px;left:18px;font-family:"Jua";font-size:16px;background:var(--coral);color:#fff;padding:2px 14px;border-radius:999px}
+.q{font-family:"Jua";font-size:22px}
+.q b{font-weight:400;color:#fff;background:#d9a066;border-radius:8px;padding:0 10px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.sub{font-size:14px;color:var(--mute);margin-top:2px!important}
+.nums{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+.nums button{min-height:46px;border:0;border-radius:12px;background:var(--r);font-family:"Jua";font-size:20px;color:var(--ink);box-shadow:inset 0 -4px 0 rgba(0,0,0,.15)}
+.hint{margin-top:8px!important;color:var(--coral);font-weight:600;min-height:1.5em}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.nb{min-height:44px;padding:8px 20px;border:0;border-radius:14px;background:var(--coral);color:#fff;font-family:"Jua";font-size:18px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.nb.alt{background:var(--paper);color:var(--ink);border:2px solid var(--line);box-shadow:none}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:15px}
+
+.ff{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));min-height:48px;padding:8px 18px;border:0;border-radius:999px;background:var(--ink);color:#fff;font-family:"Jua";font-size:18px}
+
+#bubbles{position:fixed;inset:0;pointer-events:none}
+.bubble{position:absolute;transform:translate(-50%,-100%);background:var(--paper);border:3px solid var(--ink);border-radius:16px;padding:4px 12px;font-family:"Jua";font-size:17px;white-space:nowrap;animation:pop .25s}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-11px;margin-left:-7px;border:7px solid transparent;border-top-color:var(--ink)}
+@keyframes pop{from{transform:translate(-50%,-80%) scale(.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bubble{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="너구리 해시섬 3D 장면"></canvas>
+<div id="loading">섬으로 가는 중…</div>
+
+<header class="hud">
+  <h1>너구리 해시섬</h1>
+  <div class="chips"><span class="chip" id="prog"></span><span class="chip">걸음 <b id="steps">0</b></span><span class="chip hp" id="hp" aria-label="남은 기운"></span></div>
+  <p class="help" id="help"><span>이동: 방향키·WASD 또는 땅을 눌러요 · 택배에 다가가면 주워요</span></p>
+</header>
+<div id="bubbles" aria-live="polite"></div>
+<button class="ff" id="ff" hidden>빨리감기 ▶▶</button>
+
+<section class="panel" id="ask" hidden>
+  <p class="q">택배 <b id="askK"></b> · 몇 번 집으로?</p>
+  <p class="sub">택배 번호 % 7 = 집 번호 · 집을 누르거나 번호를 골라요 (숫자키도 돼요)</p>
+  <div class="nums" id="nums"></div>
+  <p class="hint" id="hint" aria-live="polite"></p>
+</section>
+
+<section class="panel talk" id="talk" hidden>
+  <span class="who" id="who"></span>
+  <p id="say"></p>
+  <div class="btns" id="tbtns"></div>
+</section>
+
+<script type="module" src="js/play3d.js"></script>
+<script>
+setTimeout(function(){if(!window.__island)document.getElementById('loading').textContent='3D 화면을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (내 PC에서는 파일을 더블클릭하지 말고 로컬 서버로 열어야 해요)'},10000);
+</script>
+</body>
+</html>
