@@ -92,6 +92,7 @@ Quadratic probing b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10�
 - ES 모듈이라 index.html을 더블클릭(file://)으로 열면 동작하지 않는다. 로컬에서는 저장소 폴더에서 서버를 띄워 연다:
   `python -m http.server 8000` → 게임 http://localhost:8000/ , 테스트 http://localhost:8000/tests/
 - Node가 있으면 `npm test`로도 같은 테스트가 돈다(의존성 없음).
+- GitHub Actions(`.github/workflows/test.yml`)가 푸시·PR마다 `npm test`를 돌린다. 저장소 Actions 탭에서 빨간 ✗가 뜨면 로직이 검증용 정답과 어긋난 것이니 먼저 고친다.
 
 ## 성균공부방 규칙 메모
 

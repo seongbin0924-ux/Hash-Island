@@ -1,0 +1,20 @@
+# 해싱 로직 테스트(CLAUDE.md "검증용 정답")를 푸시·PR마다 자동 실행
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm test
