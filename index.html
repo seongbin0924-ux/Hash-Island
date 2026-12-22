@@ -131,7 +131,22 @@ button:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
 <p class="foot">프로토타입 · 성균공부방 Share via AI 「너구리 해시섬」 · 택배 번호와 순서는 SSE2029 자료구조와알고리즘 Hashing Part 1·2 강의자료 예제를 따름</p>
 </main>
 
-<script type="module">
+<script>
+// 게임 모듈을 못 불러올 때(파일 더블클릭 등) 실행 방법 안내 띠를 보여줌
+function __noModule() {
+  if (document.querySelector('.nofile')) return;
+  var bar = document.createElement('p');
+  bar.className = 'nofile';
+  bar.innerHTML = /^https?:$/.test(location.protocol)
+    ? '게임을 불러오지 못했어요. 새로고침해 주세요.'
+    : '파일을 더블클릭해서 열면 게임이 실행되지 않아요. <a href="https://seongbin0924-ux.github.io/Hash-Island/">온라인에서 플레이하기</a> · 내 PC에서는 저장소 폴더에서 <code>python -m http.server 8000</code> 실행 후 localhost:8000';
+  document.body.prepend(bar);
+}
+if (location.protocol === 'file:') addEventListener('DOMContentLoaded', __noModule);
+// 인라인 모듈은 불러오기에 실패해도 오류 이벤트가 안 올 수 있어서, 집이 안 그려졌으면 안내
+addEventListener('load', function () { setTimeout(function () { if (!document.querySelector('#town .house')) __noModule(); }, 1500); });
+</script>
+<script type="module" onerror="__noModule()">
 import {code,bits,hk,probe,lhAddr,put,split} from './js/hashing.js';
 {
 // 챕터 = 하루. day는 CLAUDE.md 진행 계획의 일차 번호(보너스는 0). locked는 준비 중인 날의 주제.
@@ -232,5 +247,6 @@ document.addEventListener('click',e=>{const d=e.target.closest('[data-c]');if(d)
 start(0);
 }
 </script>
+<style>.nofile{margin:0;padding:12px max(4vw,16px);background:var(--coral);color:#fff;font-weight:600}.nofile a{color:#fff}.nofile code{background:rgba(0,0,0,.18);border-radius:6px;padding:1px 6px}</style>
 </body>
 </html>
