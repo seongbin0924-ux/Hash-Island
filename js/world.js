@@ -1,0 +1,366 @@
+// 너구리 하늘 우체부 (오픈월드): 세상에 남은 사람들이 쓴 편지를 하늘 섬의 받는 분에게 전한다.
+// 해싱: 섬 번호 = 편지 번호 % 7, 편지함이 차 있으면 다음 번호 섬으로(선형 탐사). 정답은 js/hashing.js의 probe()로만 구한다.
+// 충돌은 지도에서 한눈에 보여 주고, 플레이어는 마지막에 도착할 섬으로 한 번만 간다.
+// 파일: world-map(지형·공용 값) world-sky(하늘) world-flora(식물) world-build(건물) world-cast(등장인물) world-story(글)
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {probe} from './hashing.js';
+import {B, HUB, CLOUD, U, H, slope, isles, spots, ponds, angle, coast, isleAt, lifeAt, sector, rnd} from './world-map.js';
+import {buildSky, setLight} from './world-sky.js';
+import {buildFlora, buildGiants, TINT, TREE_NAME} from './world-flora.js';
+import {buildRite, anthem} from './world-bloom.js';
+import {buildVillages} from './world-build.js';
+import {raccoon, person, dog, crane, envelope, flock} from './world-cast.js';
+import {KEYS, LETTERS, ISLE_NAME, ISLE_LINE, INTRO, FOLK, GREY, CHIEF, UNSAID, ENDING, AFTER, GRANDMA_AFTER} from './world-story.js';
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s), {lerp, smoothstep, clamp} = THREE.MathUtils;
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+const canvas = $('#c'), renderer = new THREE.WebGLRenderer({canvas, powerPreference: 'high-performance'});
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, 0.3, 7000);
+const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 1), sun = new THREE.DirectionalLight('#ffffff', 1);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 460}); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; sun.shadow.radius = 2.5;
+const fill = new THREE.PointLight('#ffd2b0', 0, 14, 1.2); // 편지 장면에서 얼굴을 비추는 부드러운 빛
+scene.add(hemi, sun, sun.target, fill);
+let hour = 0, hush = 0; const light = () => setLight(hour, {sun, hemi}, hush); light(); // hush: 나무가 솟는 동안의 고요한 밤
+
+// ---------- 세상 만들기 ----------
+const solids = [], islets = []; // solids: 부딪히는 것 {x, z, r, y 바닥, h 높이}
+const sky = buildSky(scene), flora = buildFlora(scene, solids, islets), villages = buildVillages(scene, solids), giants = buildGiants(scene), birds = flock(scene), rite = buildRite(scene);
+// 살아난 섬: 편지가 닿은 섬은 살아나고, 우체국 섬은 전한 편지 수만큼 넓게 살아남. 셰이더의 alive()가 이 값을 씀
+const LIFE = U.uLife.value, hubLife = n => n >= B ? 999 : 34 + 14 * n;
+for (const o of solids) { o.y ??= H(o.x, o.z); o.h ??= 6; }
+const level = (x, z) => { // 그 자리의 물 높이. 물이 아니면 -Infinity
+  const p = ponds.find(q => q.k === sector(x, z)); if (!p) return -Infinity; const lx = x - isles[p.k].x, lz = z - isles[p.k].z, along = lx * p.cx + lz * p.cz;
+  return Math.hypot(x - p.x, z - p.z) < p.r + 7 || p.fall && along > p.d && Math.abs(lx * p.cz - lz * p.cx) < 9 ? p.y : -Infinity;
+};
+const onPlaza = (x, z) => { const s = isles[sector(x, z)]; return Math.hypot(x - s.x, z - s.z) < (s.i === HUB ? 10 : 8.8); };
+function floorAt(x, z, y = 999) { // 발 디딜 높이. 하늘이면 -Infinity
+  let f = isleAt(x, z) >= 0 ? Math.max(H(x, z) + (onPlaza(x, z) ? 0.15 : 0), level(x, z) - 0.62) : -Infinity;
+  for (const q of islets) if (y > q.y - 1.6 && Math.hypot(x - q.x, z - q.z) < q.r * 1.06) f = Math.max(f, q.y);
+  return f;
+}
+
+// ---------- 등장인물 ----------
+const hero = raccoon(), {body, headG, tail, legs, arms, wing} = hero, cargo = new THREE.Group(); scene.add(hero.root); body.add(cargo); cargo.position.set(0, 1.92, 0.05); envelope(cargo, 1.25);
+const glowMat = new THREE.SpriteMaterial({map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.25, 'rgba(255,255,255,.6)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), color: new THREE.Color(1.5, 1.05, 0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true});
+const cast = []; // {m: 모델, x, z, ry, name, say}
+function stand(m, x, z, ry, o) { m.root.position.set(x, floorAt(x, z), z); m.root.rotation.y = ry; scene.add(m.root); const c = {m, x, z, ry, t: rnd() * 6, turn: 0, line: 0, near: false, ...o}; cast.push(c); return c; }
+const hostAt = i => { const s = spots[i], a = s.home; return {x: s.x + Math.cos(a) * 6.4, z: s.z + Math.sin(a) * 6.4, ry: Math.PI / 2 - a}; }; // 우체국 쪽을 보고 기다리는 자리
+const hosts = []; { const T = Array(B).fill(null); for (const k of KEYS) { const i = probe(T, k, B, 'lin').at, L = LETTERS[k], p = hostAt(i); T[i] = k; hosts[i] = stand(L.cast === 'dog' ? dog() : L.cast === 'grandpa' ? raccoon({fur: '#b0a89f', head: '#bdb5ab', mask: '#5a504b', hat: '#6a5a86', scarf: '#d2574a', bag: false, wings: false}) : person(L.cast), p.x, p.z, p.ry, {name: L.who, say: [L.ask], host: i, key: k}); } }
+FOLK.forEach((two, i) => two.forEach((f, n) => { const s = spots[i], a = n ? s.home - 1.05 : 0, x = n ? s.x + Math.cos(a) * 11.5 : lerp(s.x, s.view.x, 0.9), z = n ? s.z + Math.sin(a) * 11.5 : lerp(s.z, s.view.z, 0.9); stand(person(f.look), x, z, n ? Math.PI / 2 - a : Math.atan2(s.x - x, s.z - z), {...f, isle: i, glad: f.say, grey: [GREY[i][n]]}); }));
+const granny = person('mother'); granny.root.visible = false; scene.add(granny.root); let grannyT = -1;
+const chief = crane(1.5); scene.add(chief.root); const mail = {x: 2.2, y: 0, z: 1.5, from: null, t: 1}; const mailLetter = envelope(chief.root, 0.8); mailLetter.position.set(0, 0.62, 1.25);
+// 가까이 있는 사람만 그림
+function people(dt, T) {
+  for (const c of cast) {
+    const d = Math.hypot(c.x - pos.x, c.z - pos.z) , seen = d < 130 || show?.i === c.host && c.host != null; c.m.root.visible = seen; if (!seen) continue; c.d = d;
+    const close = d < 7 && Math.abs(pos.y - c.m.root.position.y) < 4, to = close || acting === c ? wrap(Math.atan2(pos.x - c.x, pos.z - c.z) - c.ry) : 0; c.turn += clamp(to - c.turn, -dt * 3, dt * 3); c.m.root.rotation.y = c.ry + c.turn * 0.8; c.m.headG.rotation.y = c.turn * 0.2 + Math.sin(T * 0.5 + c.t) * 0.08;
+    c.m.body.position.y = Math.abs(Math.sin(T * 1.3 + c.t)) * 0.015; c.m.body.scale.y = 1 + Math.sin(T * 2 + c.t) * 0.01; c.m.arms.forEach((a, i) => { a.rotation.x = Math.sin(T * 1.1 + c.t + i * 2) * 0.09 + (acting === c && c.reading ? -1.0 : 0); });
+    if (c.m.tail) c.m.tail.rotation.z = Math.sin(T * (close ? 11 : 4)) * 0.5; const b = (T + c.t) % 4.2 < 0.13 ? 0.12 : 1; for (const e of c.m.lids) e.scale.y = b; if (c.m.halo) c.m.halo.position.y += (Math.sin(T * 1.5 + c.t)) * 0.0004;
+    if (close && !c.near) { c.near = true; c.line = (c.line + 1) % c.say.length; } if (d > 10) c.near = false;
+  }
+  if (grannyT >= 0) { // 정우에게 걸어오는 할머니
+    grannyT = Math.min(1, grannyT + dt / 4.5); const h = hosts[6], s = spots[6], e = 1 - (1 - grannyT) ** 2, a = s.home - 0.25, x = lerp(s.x + Math.cos(s.home - 1.6) * 9, s.x + Math.cos(a) * 6.5, e), z = lerp(s.z + Math.sin(s.home - 1.6) * 9, s.z + Math.sin(a) * 6.5, e); granny.root.visible = h.d < 130; granny.root.position.set(x, floorAt(x, z) + Math.abs(Math.sin(grannyT * 24)) * 0.03 * (grannyT < 1), z); granny.root.rotation.y = grannyT < 1 ? Math.atan2(h.x - x, h.z - z) : Math.PI / 2 - s.home - 0.5;
+  }
+}
+
+// ---------- 못 다한 말(작은 불빛), 빛기둥, 길잡이 빛, 등불 ----------
+const words = []; UNSAID.forEach((list, k) => list.forEach((text, n) => {
+  const s = spots[k]; let x = 0, z = 0, y = 0;
+  for (let t = 0; t < 60; t++) { const a = n === 0 ? Math.atan2(s.view.z - s.z, s.view.x - s.x) + (rnd() - 0.5) * 0.25 : s.home + 1.4 + n * 1.5 + rnd() * 0.9, r = coast(k, a) * (n === 0 ? 0.9 : 0.45 + rnd() * 0.4); x = s.x + Math.cos(a) * r; z = s.z + Math.sin(a) * r; y = floorAt(x, z); if (slope(x, z) < 0.7 && !solids.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1.2)) break; }
+  const m = new THREE.Group(), g = new THREE.Sprite(glowMat); g.scale.setScalar(2.6); m.add(g, new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({color: new THREE.Color(1.8, 1.4, 0.95)}))); m.position.set(x, y + 1.3, z); scene.add(m); words.push({m, y: y + 1.3, text, k, got: false, p: rnd() * 6});
+}));
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 110, 24, 1, true).translate(0, 55, 0), new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'varying float h; varying vec3 n; void main(){ h = position.y/110.0; n = normalMatrix*normal; vec4 p = modelViewMatrix*vec4(position,1.0); p.x += (position.x)*clamp(-p.z/260.0-0.2,0.0,4.0); gl_Position = projectionMatrix*p; }', fragmentShader: 'uniform float uT; varying float h; varying vec3 n; void main(){ float e = pow(abs(normalize(n).z),2.0); gl_FragColor = vec4(vec3(1.0,0.74,0.46)*e*pow(1.0-h,1.6)*(0.5+0.1*sin(uT*3.0)),1.0); }'})); beam.visible = false; beam.renderOrder = 5; scene.add(beam);
+const TN = 90, trailP = new Float32Array(TN * 3), trail = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(trailP, 3)); g.setAttribute('aI', new THREE.Float32BufferAttribute(Float32Array.from({length: TN}, (_, i) => i / TN), 1)); const m = new THREE.Points(g, new THREE.ShaderMaterial({uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aI; varying float a; void main(){ vec4 v = viewMatrix*vec4(position,1.0); a = smoothstep(0.0,0.08,aI)*(1.0-smoothstep(0.9,1.0,aI))*smoothstep(3.0,14.0,-v.z); gl_PointSize = clamp(900.0/-v.z,2.5,26.0); gl_Position = projectionMatrix*v; }', fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord-0.5); gl_FragColor = vec4(vec3(1.0,0.80,0.52)*(smoothstep(0.5,0.0,d)*0.5+smoothstep(0.16,0.0,d))*a,1.0); }'})); m.frustumCulled = false; m.visible = false; scene.add(m); return m; })();
+const LN = 760, lamps = (() => { // 마지막 밤에 섬마다 떠오르는 등불
+  const g = new THREE.InstancedBufferGeometry().copy(new THREE.CylinderGeometry(0.62, 0.42, 1.25, 10, 3)); g.instanceCount = LN; g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({length: LN}, (_, i) => { const s = isles[i % 3 ? HUB : (i / 3 | 0) % 8], a = rnd() * 6.283, r = Math.sqrt(rnd()) * s.R * 0.95; return [s.x + Math.cos(a) * r, s.y + 1, s.z + Math.sin(a) * r, rnd()]; }).flat()), 4));
+  const u = {uRise: {value: 0}}, m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: {...U, ...u}, vertexShader: 'uniform float uT,uRise; attribute vec4 aP; varying float h,f; void main(){ float t = max(0.0,uRise-aP.w*22.0); vec3 c = aP.xyz+vec3(sin(uT*0.3+aP.w*60.0)*3.0+t*0.35,min(t*2.6,26.0+fract(aP.w*37.0)*190.0),cos(uT*0.26+aP.w*40.0)*3.0); h = position.y; f = 0.85+0.15*sin(uT*5.0+aP.w*50.0); gl_Position = projectionMatrix*viewMatrix*vec4(c+position*2.1*step(0.01,t),1.0); }', fragmentShader: 'varying float h,f; void main(){ gl_FragColor = vec4(mix(vec3(2.6,1.35,0.42),vec3(1.25,0.42,0.22),smoothstep(-0.6,0.6,h))*f,1.0); }'})); m.frustumCulled = false; m.visible = false; scene.add(m); return {m, u};
+})();
+
+// ---------- 소리: 잔잔한 화음과 오르골 (코드로 만듦) ----------
+let ac = null, bus = null, wet = null, muted = false, beat = 0, tick = 0;
+function audio() {
+  if (ac) return; try {
+    ac = new AudioContext(); bus = ac.createGain(); bus.gain.value = muted ? 0 : 0.9; const comp = ac.createDynamicsCompressor(); bus.connect(comp).connect(ac.destination);
+    const len = ac.sampleRate * 3.2, ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; } wet = ac.createConvolver(); wet.buffer = ir; const wg = ac.createGain(); wg.gain.value = 0.5; wet.connect(wg).connect(bus);
+    const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); s.buffer = n; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.035; o.frequency.value = 0.11; k.gain.value = 0.018; o.connect(k).connect(g.gain); s.connect(f).connect(g).connect(bus); s.start(); o.start(); audio.wind = g;
+  } catch { ac = null; }
+}
+function tone(f, t = 0, v = 0.1, len = 1.6, type = 'sine', attack = 0.02) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), a = ac.currentTime + t; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(v, a + attack); g.gain.exponentialRampToValueAtTime(0.0003, a + len); o.connect(g); g.connect(bus); g.connect(wet); o.start(a); o.stop(a + len); }
+const SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880], CHORD = [[262, 330, 392, 494], [220, 262, 330, 392], [175, 262, 330, 440], [196, 247, 294, 440], [165, 247, 330, 392], [175, 262, 349, 440], [147, 220, 294, 349], [196, 262, 294, 392]];
+function music(dt) { // 8초마다 화음, 그 위에 오르골 가락
+  if (!ac || muted || (tick -= dt) > 0) return; tick = 0.5; const c = CHORD[(beat >> 4) % CHORD.length], q = beat % 16, soft = G.state === 'scene';
+  if (q === 0) c.forEach((f, i) => { tone(f / 2, i * 0.04, 0.034, 9.5, 'triangle', 2.2); tone(f * 1.003, i * 0.05, 0.012, 9, 'sine', 2.8); });
+  if (soft ? q % 4 === 0 : q % 2 === 0 ? Math.random() < 0.62 : Math.random() < 0.18) { const f = c[Math.floor(Math.random() * 4)] * (Math.random() < 0.6 ? 2 : 4); tone(f, Math.random() * 0.03, 0.036, 3.2); tone(f * 2, 0, 0.007, 1.6); }
+  beat++;
+}
+$('#mute').onclick = e => { audio(); muted = !muted; if (bus) bus.gain.value = muted ? 0 : 0.9; e.currentTarget.textContent = muted ? '소리 켜기' : '소리 끄기'; };
+
+// ---------- 게임 ----------
+// state: title → intro → seek(편지 받기 전) → ask(지도에서 섬 찾기) → carry(날아가기) → scene(편지 읽기) → bloom(큰 나무) → seek … → over
+const G = {state: 'title', T: Array(B).fill(null), n: 0, at: -1, path: [], steps: 0, run: 0, wrong: 0, words: 0};
+const tweens = [], tween = (s, f) => new Promise(done => { tweens.push({t: 0, s: calm ? Math.min(s, 0.6) : s, f, done}); f(0); }), wait = s => tween(s, () => {});
+const pos = V3(0, floorAt(0, 7), 7), vel = V3(); let grounded = true, flying = false, heading = Math.PI, show = null, acting = null, T = 0, ride = null, cloudMsg = 0;
+const busy = on => { // 대화·지도에서는 커서를 돌려주고, 끝나면 다시 숨김
+  document.body.classList.toggle('busy', on); edgeTurn = 0; if (on && locked()) { relock = true; document.exitPointerLock(); } else if (!on && relock) { relock = false; grab(); }
+};
+function say(a, b, btn, act) { $('#ask').textContent = a; $('#sub').textContent = b; const g = $('#go'); g.hidden = !btn; g.textContent = btn ? btn + (MOBILE ? '' : ' (F)') : ''; g.onclick = act ?? null; const d = $('#dock'); d.classList.remove('in'); void d.offsetWidth; d.classList.add('in'); }
+let toastT = 0; function toast(t, small = '') { $('#toast').textContent = t; if (small) { const s = document.createElement('small'); s.textContent = small; $('#toast').append(s); } $('#toast').classList.add('on'); toastT = 5; }
+const save = () => { try { localStorage.setItem('hashisland.letters', JSON.stringify({n: G.n, w: words.map(w => +w.got)})); } catch { /* 저장이 막힌 곳 */ } };
+const load = () => { try { return JSON.parse(localStorage.getItem('hashisland.letters')); } catch { return null; } };
+const tags = isles.slice(0, B).map(() => { const el = document.createElement('div'); el.className = 'tag'; $('#tags').append(el); return {el}; });
+const ticks = Array.from({length: B + 1}, (_, i) => { const e = document.createElement('span'); if (i === B) e.className = 'goal'; $('#compass').append(e); return e; });
+function hud() {
+  $('#num').textContent = KEYS[Math.min(G.n, KEYS.length - 1)]; $('#num').hidden = !['carry', 'seek'].includes(G.state); $('#count').textContent = `${G.words} / ${words.length}`;
+  tags.forEach((t, i) => { t.el.innerHTML = `<b>${i}번 ${ISLE_NAME[i]}</b>` + (G.T[i] != null ? `<em style="background:${TINT[i]}">${G.T[i]}</em>` : '') + '<small></small>'; ticks[i].innerHTML = i + (G.T[i] != null ? `<u style="background:${TINT[i]}"></u>` : ''); });
+}
+
+// 눌러서 넘기는 대화
+let next = null; const press = () => new Promise(r => { next = r; }), go = () => { if (next) { const f = next; next = null; f(); } };
+$('#talk').onclick = $('#letter').onclick = go;
+async function talk(who, lines, each) { busy(true); $('#talk').hidden = false; for (const [i, l] of lines.entries()) { const act = l.startsWith('('), m = l.match(/^(할머니): (.*)/); $('#who').textContent = act ? '' : m ? m[1] : who; $('#line').textContent = m ? m[2] : act ? l.slice(1, -1) : l; $('#line').className = act ? 'act' : ''; tone(SCALE[4 + i % 4], 0, 0.02, 1.2); each?.(i); await press(); } $('#talk').hidden = true; }
+async function read(L) { // 편지: 한 줄씩 나타남
+  const box = $('#letter'); box.innerHTML = `<article class="${L.paper}"><header><span>받는 이: ${L.to}</span><span>보내는 이: ${L.from}</span></header>${L.letter.map(l => `<p>${l}</p>`).join('')}<footer></footer></article>`; box.hidden = false; box.scrollTop = 0; const foot = box.querySelector('footer');
+  for (const [i, p] of [...box.querySelectorAll('p')].entries()) { p.classList.add('on'); p.scrollIntoView?.({block: 'nearest'}); foot.textContent = i < L.letter.length - 1 ? '눌러서 다음 줄' : '눌러서 편지 접기'; tone([523, 659, 784, 587, 698][i % 5], 0, 0.03, 2.6); await press(); } box.hidden = true;
+}
+
+// 지도: 나머지로 섬 고르기 → 차 있으면 편지가 다음 섬으로 옮겨 가는 모습을 보여 줌
+const PT = i => [50 + Math.cos(angle(i)) * 39, 50 + Math.sin(angle(i)) * 39]; let mapRun = 0;
+function drawMap(k, pick) {
+  const arc = Array.from({length: B}, (_, i) => { const p = PT(i), q = PT((i + 1) % B); return `<path d="M${p[0]} ${p[1]}Q${50 + (p[0] + q[0] - 100) * 0.62} ${50 + (p[1] + q[1] - 100) * 0.62} ${q[0]} ${q[1]}" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".7" stroke-dasharray="1.6 1.8"/>`; }).join('');
+  $('#ring').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${arc}</svg><div class="mid">${k != null ? `<div class="env n">${k}</div><span id="who2"></span>` : ''}</div>` + isles.slice(0, B).map((_, i) => { const [x, y] = PT(i); return `<button data-i="${i}" class="${G.T[i] != null ? 'full' : ''}" style="left:${x}%;top:${y}%" aria-label="${i}번 ${ISLE_NAME[i]}${G.T[i] != null ? `, ${G.T[i]}번 편지가 있음` : ', 빈 편지함'}"><span class="disc" style="background:${TINT[i]}">${i}</span><small>${ISLE_NAME[i]}</small><span class="slot">${G.T[i] ?? '비었음'}</span></button>`; }).join('');
+  for (const b of $('#ring').querySelectorAll('button')) { b.disabled = !pick; b.onclick = () => pick?.(+b.dataset.i, b); }
+}
+const cell = i => $(`#ring button[data-i="${i}"]`);
+function askMap() {
+  if (G.state !== 'seek') return; const k = KEYS[G.n], L = LETTERS[k], run = ++mapRun; G.state = 'ask'; G.path = probe(G.T, k, B, 'lin').path; G.wrong = 0; busy(true); next = null; [5, 7, 9].forEach((s, i) => tone(SCALE[s], i * 0.09, 0.07));
+  $('#map').hidden = false; $('#mapgo').hidden = true; $('#mapq').textContent = `${k}번 편지는 몇 번 섬으로 갈까요?`; $('#mapm').textContent = `${k} ÷ ${B}의 나머지가 섬 번호예요. 섬을 눌러 보세요.`;
+  const home = G.path[0], end = G.path[G.path.length - 1], pick = (i, b) => {
+    if (i !== home) { G.wrong++; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); tone(196, 0, 0.07, 0.5); $('#mapm').textContent = k < B ? `${k}은(는) 7보다 작아서 7로 나누면 ${k}이(가) 그대로 남아요.` : `${k} = 7 × ${Math.floor(k / B)} + ? 남는 수를 찾아 보세요.`; return; }
+    tone(659, 0, 0.08); tone(784, 0.1, 0.08); cell(i).classList.add('hit');
+    if (home === end) return found(`${k} % ${B} = ${i}, 편지함이 비어 있어요.`);
+    if (G.n >= 4) { // 익숙해지면 도착할 섬을 먼저 짐작해 봄
+      $('#mapq').textContent = `${i}번 편지함은 이미 찼어요. 어느 섬에 도착할까요?`; $('#mapm').textContent = '차 있으면 바로 다음 번호 섬이에요. 빈 편지함을 짐작해서 눌러 보세요.';
+      for (const c of $('#ring').querySelectorAll('button')) c.onclick = () => hop(+c.dataset.i === end ? '맞았어요!' : '같이 따라가 볼까요?');
+    } else hop('');
+  };
+  async function hop(word) {
+    for (const c of $('#ring').querySelectorAll('button')) c.disabled = true; $('#mapq').textContent = word || `앗, ${home}번 편지함은 이미 찼어요`;
+    const f = document.createElement('div'); f.id = 'fly'; f.className = 'env'; f.textContent = k; $('#ring').append(f); [f.style.left, f.style.top] = PT(home).map(v => v + '%');
+    for (const [n, i] of G.path.entries()) {
+      [f.style.left, f.style.top] = PT(i).map(v => v + '%'); await wait(0.85); if (run !== mapRun) return;
+      if (i !== end) { cell(i).classList.remove('no'); void cell(i).offsetWidth; cell(i).classList.add('no'); tone(220, 0, 0.09, 0.5); tone(233, 0.02, 0.07, 0.5); $('#mapm').textContent = `${i}번에는 ${G.T[i]}번 편지가 있어요. 충돌! 다음은 ${(i + 1) % B}번 섬${i === B - 1 ? ' (6번 다음은 다시 0번)' : ''}`; await wait(calm ? 0.8 : n ? 0.95 : 1.5); if (run !== mapRun) return; }
+    }
+    cell(home).classList.remove('hit'); cell(end).classList.add('hit'); [5, 7, 8].forEach((s, i) => tone(SCALE[s], i * 0.1, 0.08)); found(`편지함 ${G.path.length}곳을 확인하고 빈자리를 찾았어요. 받는 분이 거기서 기다려요.`);
+  }
+  function found(msg) { for (const c of $('#ring').querySelectorAll('button')) c.disabled = true; $('#mapq').textContent = `${end}번 ${ISLE_NAME[end]}으로 가요`; $('#mapm').textContent = msg; $('#mapgo').hidden = false; $('#mapgo').textContent = '편지 들고 출발하기'; $('#mapgo').onclick = depart; $('#mapgo').focus({preventScroll: true}); }
+  drawMap(k, pick); $('#who2').textContent = `받는 이: ${L.to}`;
+}
+function depart() { const k = KEYS[G.n], L = LETTERS[k]; $('#map').hidden = true; busy(false); G.at = G.path[G.path.length - 1]; G.steps += G.path.length; G.state = 'carry'; cargo.visible = true; mailLetter.visible = false; beam.visible = trail.visible = true; const p = hosts[G.at]; beam.position.set(p.x, floorAt(p.x, p.z), p.z); hud(); say(`${L.to}에게 가는 편지`, `${G.at}번 ${ISLE_NAME[G.at]}. ${MOBILE ? '날기 버튼을 누르고 있으면 떠올라요.' : 'Space를 누르고 있으면 날아올라요.'} 빛을 따라가요.`, '바람 타고 가기', glide); }
+$('#mapb').onclick = () => { if (!['seek', 'carry', 'over'].includes(G.state)) return; busy(true); $('#map').hidden = false; drawMap(null, null); $('#mapq').textContent = '하늘 섬 지도'; $('#mapm').textContent = '숫자는 섬 번호, 아래 칸은 편지함이에요.'; const b = $('#mapgo'); b.hidden = false; b.textContent = '지도 접기'; b.onclick = () => { $('#map').hidden = true; busy(false); }; };
+
+// 바람 타고 가기: 받는 분 앞까지 바람길을 따라 저절로 날아감. 움직이면 바로 직접 날기로 바뀜
+function glide() {
+  const h = hosts[G.at], s = spots[G.at], a = s.home, end = V3(s.x + Math.cos(a) * 11.5, 0, s.z + Math.sin(a) * 11.5); end.y = floorAt(end.x, end.z); const L = pos.distanceTo(end); if (L < 24) { auto = {x: end.x, z: end.z}; return; }
+  const up = Math.max(pos.y, end.y) + 24 + L * 0.05, d = V3().subVectors(end, pos).setY(0).normalize(), side = V3(-d.z, 0, d.x).multiplyScalar(L * 0.10 * (G.n % 2 ? 1 : -1));
+  const c = new THREE.CatmullRomCurve3([pos.clone(), pos.clone().addScaledVector(d, Math.min(26, L * 0.12)).setY(pos.y + 17), pos.clone().lerp(end, 0.36).add(side).setY(up + 5), pos.clone().lerp(end, 0.7).add(side).setY(up), end.clone().addScaledVector(d, -Math.min(34, L * 0.16)).setY(end.y + 13), end], false, 'centripetal'); ride = {c, t: 0, len: c.getLength(), v: 6}; auto = null; say(`${LETTERS[KEYS[G.n]].to}에게 가는 편지`, `${G.at}번 ${ISLE_NAME[G.at]}으로 바람을 타고 가는 중. 움직이면 직접 날 수 있어요.`); flying = true; grounded = false; [4, 5, 7, 8].forEach((q, i) => tone(SCALE[q], i * 0.12, 0.05, 2));
+}
+
+async function deliver() {
+  const run = G.run, i = G.at, k = KEYS[G.n], L = LETTERS[k], c = hosts[i], s = spots[i], a = s.home; G.state = 'scene'; caption(''); ride = auto = null; flying = false; beam.visible = trail.visible = false; busy(true); acting = c; next = null;
+  const from = pos.clone(), to = V3(c.x + Math.cos(a) * 1.95, 0, c.z + Math.sin(a) * 1.95); to.y = floorAt(to.x, to.z); shot = {i, t: 0, side: 1, close: 0};
+  await tween(0.9, t => { const e = t * t * (3 - 2 * t); pos.lerpVectors(from, to, e); vel.set(0, 0, 0); heading = Math.atan2(c.x - pos.x, c.z - pos.z); }); if (run !== G.run) return; grounded = true;
+  await talk('너구리', [k === 13 ? '…할아버지? 저, 편지 가져왔어요.' : k === 15 ? '보리야, 누나한테서 편지 왔어!' : `${L.who === '학도병 정우' ? '정우 님' : L.who.replace('민재 형', '형님')}, 세상에서 편지가 왔어요.`]); if (run !== G.run) return;
+  cargo.visible = false; c.reading = true; shot.close = 1; await read(L); if (run !== G.run) return; c.reading = false; shot.close = 0.6;
+  await talk(L.who, L.reply, n => { if (k === 10 && n === 3) grannyT = 0; if (k === 10 && n >= 3) shot.close = 0.1; }); if (run !== G.run) return;
+  acting = null; shot = null; G.T[i] = k; G.n++; G.state = 'bloom'; c.say = [AFTER[k]]; c.line = 0; hud(); save(); const h0 = hour, g = giants[i], p = U.uPulse.value; show = {i, t: 0, p: 0, yaw: Math.PI / 2 - a + 0.45}; p.set(s.x, s.z, 0, 0); g.g.visible = true; rite.start(s.x, H(s.x, s.z), s.z, g.top, TINT[i]);
+  anthem(ac, bus, tone, SCALE, calm ? 0 : 5.6); caption(`${ISLE_NAME[i]}에 ${TREE_NAME[i]}가 자라요` + (G.n > 1 && !MOBILE ? ' (Space를 누르고 있으면 빨리)' : ''));
+  let said = false; await tween(11, t => { // 별밤처럼 고요해짐 → 빛이 모임 → 줄기가 솟음 → 잎이 활짝 핌(0.56) → 빛의 물결이 번지며 섬이 살아남
+    const x = clamp((t - 0.14) / 0.62, 0, 1), w = clamp((t - 0.54) / 0.44, 0, 1), e = w * w * (3 - 2 * w); g.size = 0.6 * x + 0.4 * x * x * (3 - 2 * x); rite.set(t); if (show) show.p = t;
+    hush = smoothstep(t, 0, 0.12) * (1 - smoothstep(t, 0.54, 0.74)); renderer.toneMappingExposure = 1.2 + 0.22 * Math.exp(-(((t - 0.57) / 0.04) ** 2));
+    LIFE[i] = 16 * smoothstep(t, 0.04, 0.2) + e * 170; LIFE[HUB] = lerp(hubLife(G.n - 1), 34 + 14 * G.n, w); p.z = LIFE[i] - 9; p.w = Math.sin(Math.min(1, w * 1.05) * Math.PI) ** 0.6; hour = lerp(h0, G.n, smoothstep(t, 0.4, 1));
+    if (w > 0.12 && !said) { said = true; caption(`잿빛이던 ${ISLE_NAME[i]}이 다시 살아나요`); }
+  }); if (run !== G.run) return; p.w = 0; show = null; calmDown(); revive(); caption('');
+  if (G.n < KEYS.length) { newMail(i); busy(false); return; }
+  finish();
+}
+function calmDown() { hush = 0; renderer.toneMappingExposure = 1.2; rite.stop(); }
+function revive() { for (let i = 0; i < B; i++) LIFE[i] = G.T[i] != null ? 999 : 0; LIFE[HUB] = hubLife(G.n); for (const c of cast) if (c.glad) { c.say = LIFE[c.isle] ? c.glad : c.grey; c.line = 0; } }
+function newMail(i) { // 종이학이 다음 편지를 물고 옴
+  const s = spots[i], a = s.home + 0.5; mail.from = V3(pos.x + 60, pos.y + 55, pos.z - 40); mail.t = 0; mail.x = s.x + Math.cos(a) * 10.5; mail.z = s.z + Math.sin(a) * 10.5; mailLetter.visible = true; G.state = 'seek'; hud(); say(`${KEYS[G.n]}번 편지가 도착했어요`, '종이학에게 편지를 받아요. 섬을 더 구경해도 괜찮아요.', '편지 받기', askMap);
+}
+async function finish() {
+  const run = G.run; G.state = 'over'; busy(true); lamps.m.visible = true; lamps.u.uRise.value = 0; G.vista = true; caption('하고 싶었던 말들이 등불이 되어 하늘로 올라가요'); await wait(11); if (run !== G.run) return; caption(''); $('#end').hidden = false; $('#endh').textContent = ENDING; $('#result').textContent = '오늘 밤 세상에서는 별이 조금 더 많이 보일 거예요.' + (G.words ? ` 너구리는 못 다한 말도 ${G.words}개 들어 주었어요.` : '');
+  $('#lesson').textContent = `오늘 배운 것: 편지 7통을 넣으며 편지함을 ${G.steps}번 확인했어요. 1, 4, 5번은 한 번에 들어갔지만 10번은 네 번이나 확인했죠. 찬 칸이 한데 뭉칠수록 빈자리를 찾는 길이 길어지는 것, 이것이 선형 탐사의 클러스터링이에요.`;
+}
+function caption(t) { const c = $('#caption'); if (t) c.textContent = t; c.style.opacity = t ? 1 : 0; }
+function setup(n = 0, got = []) { // n통까지 배달한 상태로 시작
+  G.run++; mapRun++; tweens.length = 0; next = null; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1, words: 0, vista: false}); for (const k of KEYS.slice(0, n)) { const r = probe(G.T, k, B, 'lin'); G.T[r.at] = k; G.steps += r.path.length; G.n++; }
+  giants.forEach((g, i) => { g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
+  hour = Math.min(n, 7); show = shot = acting = ride = auto = null; U.uPulse.value.w = 0; pos.set(0, floorAt(0, 7), 7); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; flying = false; grounded = true; cargo.visible = beam.visible = trail.visible = lamps.m.visible = false; mail.x = 1.9; mail.z = 1.2; mail.t = 1; mail.from = null; mailLetter.visible = true; calmDown(); revive(); for (const q of ['#map', '#talk', '#letter', '#end']) $(q).hidden = true; caption(''); hud();
+}
+async function begin(n, got) {
+  audio(); setup(n, got); const run = G.run; $('#title').classList.add('gone'); setTimeout(() => { $('#title').hidden = true; }, 1300); busy(true); G.state = 'intro'; intro = 0;
+  if (!n) for (const [i, l] of INTRO.entries()) { if (i === 0) LIFE.fill(210); if (i === 2) tween(5, t => { for (let k = 0; k < B; k++) LIFE[k] = 210 * (1 - t); LIFE[HUB] = lerp(210, hubLife(0), t); }); caption(l); await wait(4.1); caption(''); await wait(0.9); if (run !== G.run) return; } else await wait(2.5); if (run !== G.run) return;
+  await tween(2.6, () => {}); if (run !== G.run) return; if (!n) { await talk('종이학 우체국장', CHIEF); if (run !== G.run) return; } G.state = 'seek'; busy(false); hud(); say(`${KEYS[G.n]}번 편지가 있어요`, MOBILE ? '왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 날기 버튼을 두 번 누르면 날아요.' : 'WASD로 걷고 마우스로 둘러봐요(클릭하면 커서 숨김, Esc 해제). Space 두 번이면 날고, E로 내려요.', '편지 받기', askMap);
+}
+$('#again').onclick = () => { try { localStorage.removeItem('hashisland.letters'); } catch { /* 저장이 막힌 곳 */ } begin(0, []); };
+$('#stay').onclick = () => { G.vista = false; $('#end').hidden = true; busy(false); hud(); say('편지를 모두 전했어요', '섬을 돌아다니며 받은 분들과 못 다한 말들을 만나 보세요.'); };
+
+// ---------- 입력 ----------
+const MOBILE = matchMedia('(pointer: coarse)').matches; if (MOBILE) document.body.classList.add('touch');
+const keys = new Set(), held = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let yaw = 0, pitch = 0.16, zoom = 7.2, intro = 0, idleLook = 0, stick = null, lookP = null, hop = false, fold = false, shot = null, auto = null;
+// 마우스 시선: 움직이면 돌아가고, 클릭하면 커서를 숨겨 끝없이 돌릴 수 있음. 커서가 보일 때는 화면 가장자리에서 계속 돎
+const LOOK = 0.0023, locked = () => document.pointerLockElement === canvas, grab = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* 잠금을 막은 브라우저 */ } }; let edgeTurn = 0, relock = false;
+canvas.addEventListener('pointerdown', e => { audio(); if (e.pointerType === 'mouse') { if (!document.body.classList.contains('busy') && !locked()) grab(); return; } try { canvas.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && !stick) { stick = {id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0}; $('#stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; } else lookP = {id: e.pointerId, x: e.clientX, y: e.clientY}; });
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    if (document.body.classList.contains('busy')) { edgeTurn = 0; return; } yaw -= clamp(e.movementX, -120, 120) * LOOK; pitch = clamp(pitch + clamp(e.movementY, -120, 120) * LOOK * 0.7, -0.5, 1.15); idleLook = 0;
+    const q = e.clientX / innerWidth * 2 - 1; edgeTurn = locked() ? 0 : Math.sign(q) * smoothstep(Math.abs(q), 0.8, 1); return;
+  }
+  if (stick?.id === e.pointerId) { const dx = e.clientX - stick.x, dy = e.clientY - stick.y, d = Math.max(1, Math.hypot(dx, dy) / 52); stick.dx = dx / d / 52; stick.dy = dy / d / 52; $('#stick i').style.transform = `translate(${stick.dx * 34}px,${stick.dy * 34}px)`; }
+  else if (lookP?.id === e.pointerId) { yaw -= (e.clientX - lookP.x) * 0.0052; pitch = clamp(pitch + (e.clientY - lookP.y) * 0.0036, -0.5, 1.15); lookP.x = e.clientX; lookP.y = e.clientY; idleLook = 0; }
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => { if (stick?.id === e.pointerId) { stick = null; $('#stick').style.display = 'none'; } if (lookP?.id === e.pointerId) lookP = null; });
+canvas.addEventListener('pointerleave', () => { edgeTurn = 0; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * (1 + e.deltaY * 0.0009), 3.6, 19); }, {passive: false});
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const btn = document.activeElement?.tagName === 'BUTTON'; audio();
+  if (next && ['Space', 'Enter', 'KeyE'].includes(e.code)) { e.preventDefault(); if (!e.repeat) go(); return; }
+  if (!$('#map').hidden) { const i = 'Digit0 Digit1 Digit2 Digit3 Digit4 Digit5 Digit6'.split(' ').indexOf(e.code.replace('Numpad', 'Digit')); if (i >= 0) cell(i)?.click(); return; }
+  if (e.code === 'KeyF' && !e.repeat && !$('#go').hidden && !document.body.classList.contains('busy')) { $('#go').click(); return; }
+  if (e.code === 'KeyM') $('#mapb').click(); if (e.code === 'KeyE' && !e.repeat) { if (flying) fold = true; else if (!$('#go').hidden && !document.body.classList.contains('busy')) $('#go').click(); }
+  if (btn && e.code === 'Space') { if (document.body.classList.contains('busy')) return; document.activeElement.blur(); } if (e.code === 'Space' && !e.repeat) hop = true; keys.add(e.code); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); edgeTurn = 0; stick = lookP = null; });
+const jb = $('#jump'); jb.addEventListener('pointerdown', e => { e.preventDefault(); audio(); hop = true; keys.add('Space'); }); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) jb.addEventListener(t, () => keys.delete('Space')); $('#land').addEventListener('pointerdown', e => { e.preventDefault(); fold = true; });
+
+// ---------- 걷기, 달리기, 헤엄, 날기 ----------
+const want = V3(), v3 = V3(); let folded = false, phase = 0, spread = 0, bank = 0;
+function walk(dt) {
+  const free = ['seek', 'carry', 'over'].includes(G.state) && !document.body.classList.contains('busy');
+  let x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'), z = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp'), run = held('ShiftLeft', 'ShiftRight'); if (stick) { x = stick.dx; z = stick.dy; run = Math.hypot(x, z) > 0.86; }
+  if (!free) x = z = 0; if (x || z) { if (ride) { ride = null; say(`${LETTERS[KEYS[G.n]].to}에게 가는 편지`, `${G.at}번 ${ISLE_NAME[G.at]}. 보는 쪽으로 날아가요. ${MOBILE ? '내리기 버튼' : 'E'}로 내려요.`, '바람 타고 가기', glide); } auto = null; }
+  want.set(x * Math.cos(yaw) + z * Math.sin(yaw), 0, -x * Math.sin(yaw) + z * Math.cos(yaw)); if (want.length() > 1) want.normalize();
+  if (auto) { want.set(auto.x - pos.x, 0, auto.z - pos.z); if (want.length() < 1) { auto = null; want.set(0, 0, 0); } else want.normalize(); run = 1; }
+  if (ride && free) { // 바람길
+    ride.v = Math.min(44, ride.v + dt * 16, 7 + (1 - ride.t) * ride.len * 0.55); ride.t = Math.min(1, ride.t + ride.v * dt / ride.len); ride.c.getPointAt(ride.t, v3); vel.subVectors(v3, pos).divideScalar(Math.max(dt, 1e-3)); pos.copy(v3); flying = true; if (ride.t >= 1) { ride = null; flying = false; vel.set(0, 0, 0); }
+  } else if (G.state === 'scene' || G.state === 'bloom') { vel.set(0, 0, 0); flying = false; pos.y = floorAt(pos.x, pos.z, pos.y + 2); }
+  else {
+    const here = floorAt(pos.x, pos.z, pos.y), swim = level(pos.x, pos.z) > H(pos.x, pos.z) + 0.6 && pos.y < level(pos.x, pos.z);
+    if (hop && free) { if (grounded) { vel.y = 9; grounded = false; tone(330, 0, 0.03, 0.2); } else if (!flying) { flying = true; tone(523, 0, 0.04, 1); tone(784, 0.08, 0.04, 1.2); } } hop = false; if (fold) { flying = false; fold = false; folded = true; } if (grounded || here === -Infinity) folded = false;
+    if (!grounded && !flying && (keys.has('Space') && vel.y < 1.5 || !folded && vel.y < -9 && pos.y - here > 7)) flying = true;
+    const sp = swim ? 6.5 : flying ? (run ? 44 : 27) : run ? 13 : 7, k = 1 - Math.exp(-dt * (flying ? 2.2 : grounded ? 6.5 : 2.6)); want.multiplyScalar(sp); vel.x = lerp(vel.x, want.x, k); vel.z = lerp(vel.z, want.z, k);
+    const ox = pos.x, oz = pos.z; pos.x += vel.x * dt; pos.z += vel.z * dt;
+    let gy = floorAt(pos.x, pos.z, pos.y);
+    if (grounded && gy > here && isleAt(pos.x, pos.z) >= 0 && slope(pos.x, pos.z) > 1.3 && !swim) { pos.x = ox; pos.z = oz; vel.x *= 0.5; vel.z *= 0.5; gy = here; } // 절벽은 못 오름
+    if (!grounded && gy > pos.y + 2.5) { pos.x = ox; pos.z = oz; vel.x *= 0.6; vel.z *= 0.6; gy = floorAt(ox, oz, pos.y); if (flying) pos.y += 26 * dt; } // 절벽에 막히면 위로 떠오름
+    for (const o of solids) { const dx = pos.x - o.x, dz = pos.z - o.z, m = o.r + 0.45; if (Math.abs(dx) > m || Math.abs(dz) > m || pos.y > o.y + o.h || pos.y < o.y - 3) continue; const d = Math.hypot(dx, dz); if (d < m && d > 1e-4) { const s = Math.sign(dx * vel.z - dz * vel.x) || 1, q = Math.hypot(vel.x, vel.z) * dt * 0.6; pos.x = o.x + dx / d * m - dz / d * q * s; pos.z = o.z + dz / d * m + dx / d * q * s; } }
+    const R = Math.hypot(pos.x, pos.z); if (R > 760) { pos.x *= 760 / R; pos.z *= 760 / R; }
+    if (flying) {
+      const sp2 = Math.hypot(vel.x, vel.z); let vy = z < 0 ? -Math.sin(pitch - 0.14) * sp * 0.95 : z > 0 ? 0 : -2.4; if (free && keys.has('Space')) vy = Math.max(vy, 13); if (sp2 > 8) { const q = 0.9, fx = pos.x + vel.x * q, fz = pos.z + vel.z * q, f = floorAt(fx, fz); if (f > pos.y - 1 && f < pos.y + 70 && f > here + 2.5) vy = Math.max(vy, 16); }
+      vel.y = lerp(vel.y, vy, 1 - Math.exp(-dt * 3.4)); pos.y += vel.y * dt; if (pos.y > 190) pos.y = 190; if (pos.y - gy < 0.5 && vel.y <= 0.5 && gy > -1e3) { pos.y = gy; vel.y = 0; grounded = true; flying = false; }
+      if (pos.y < CLOUD + 16) { vel.y = 30; pos.y = CLOUD + 16; if (T > cloudMsg) { cloudMsg = T + 20; toast('구름이 폭신하게 받쳐 줘요'); } }
+    } else if (!grounded) { vel.y = Math.max(vel.y - 21 * dt, -18); pos.y += vel.y * dt; if (pos.y <= gy) { pos.y = gy; vel.y = 0; grounded = true; } }
+    else if (pos.y - gy > 0.6) { grounded = false; vel.y = 0; } else pos.y = lerp(pos.y, gy, 1 - Math.exp(-dt * 22));
+  }
+  if (free) {
+    if (G.state === 'carry') { const c = hosts[G.at]; if (!ride && Math.hypot(pos.x - c.x, pos.z - c.z) < 5.6 && Math.abs(pos.y - floorAt(c.x, c.z)) < 3) deliver(); }
+    if (G.state === 'seek' && mail.t >= 1 && Math.hypot(pos.x - mail.x, pos.z - mail.z) < 2.3 && Math.abs(pos.y - floorAt(mail.x, mail.z)) < 2) { if (!mail.hit) { mail.hit = true; askMap(); } } else mail.hit = false;
+    const k = isleAt(pos.x, pos.z); if (k >= 0 && k < B && giants[k].size > 0.3) { const s = spots[k], r = k === 3 ? 4 : 2.2, d = Math.hypot(pos.x - s.x, pos.z - s.z); if (d < r && d > 0.01) { pos.x = s.x + (pos.x - s.x) / d * r; pos.z = s.z + (pos.z - s.z) / d * r; } }
+    for (const w of words) if (!w.got && w.m.position.distanceTo(v3.set(pos.x, pos.y + 1, pos.z)) < 2.5) { w.got = true; w.m.visible = false; G.words++; hud(); save(); toast(`“${w.text}”`, '못 다한 말'); [5, 8, 9].forEach((s, i) => tone(SCALE[s], i * 0.13, 0.06, 2.6)); }
+  }
+  // 몸짓
+  const v = Math.hypot(vel.x, vel.z), gait = Math.min(1, v / 8), root = hero.root; if (v > 0.4) heading = Math.atan2(vel.x, vel.z); root.position.copy(pos); U.uHero.value.copy(pos); const dy = wrap(heading - root.rotation.y); root.rotation.y += dy * Math.min(1, dt * (flying ? 4 : 8));
+  phase += dt * (5 + v * 0.85) * (flying ? 0.25 : 1); const sw = grounded ? Math.sin(phase) * gait : 0, cheer = G.state === 'bloom', lift = cargo.visible && !flying || cheer; spread = lerp(spread, flying ? 1 : 0, 1 - Math.exp(-dt * 7)); bank = lerp(bank, flying ? clamp(-dy * 0.9, -0.6, 0.6) : 0, dt * 4);
+  legs.forEach((l, i) => { l.rotation.x = flying ? 0.75 + Math.sin(T * 2 + i) * 0.1 : grounded ? (i ? -sw : sw) * 0.95 : i ? 0.6 : -0.5; }); arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, flying ? (cargo.visible ? -2.2 : 0.7) : lift ? -2.95 : (i ? sw : -sw) * 0.9, 0.3); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * (lift ? -0.2 : flying && !cargo.visible ? 0.7 : 0.14), 0.3); });
+  const flap = Math.sin(T * (vel.y > 3 ? 9 : 2.6)) * (vel.y > 3 ? 0.55 : 0.13); wing.forEach((w, i) => { const s = i ? 1 : -1; w.visible = spread > 0.03; w.scale.setScalar(Math.max(0.01, spread * 1.12)); w.rotation.z = s * (0.22 + flap); w.rotation.x = 0.1; for (const f of w.children) f.rotation.y = f.userData.a * (0.25 + spread * 0.75); });
+  cargo.position.set(0, flying ? 1.55 : 1.92, flying ? 0.72 : 0.05); body.position.y = Math.abs(Math.cos(phase)) * 0.09 * gait * grounded + (cheer && !calm ? Math.abs(Math.sin(T * 5)) * 0.35 : 0); body.rotation.x = flying ? lerp(body.rotation.x, clamp(0.25 + v * 0.022 - vel.y * 0.022, -0.1, 1.15), dt * 5) : lerp(body.rotation.x, gait * (v > 10 ? 0.24 : 0.1), Math.min(1, dt * 12)); body.rotation.z = flying ? bank : clamp(-dy * 0.35, -0.3, 0.3); body.scale.y = 1 + Math.sin(T * 2.2) * 0.012;
+  tail.rotation.set(-0.25 + Math.sin(phase * 0.5) * 0.12, Math.sin(phase * 0.5 + T * (flying ? 1.5 : 0)) * (0.2 + gait * 0.25), 0); headG.rotation.y = clamp(dy * 0.5, -0.5, 0.5) + Math.sin(T * 0.6) * 0.12 * (1 - gait); headG.rotation.x = flying ? -body.rotation.x * 0.7 : -gait * 0.08; const b = T % 3.7 < 0.13 ? 0.12 : 1; for (const e of hero.lids) e.scale.y = b;
+  if (audio.wind) audio.wind.gain.value = 0.03 + (flying ? Math.min(0.07, v * 0.0016) : 0);
+}
+
+// ---------- 화면 ----------
+const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, samples: 4}), composer = new EffectComposer(renderer, target); composer.addPass(new RenderPass(scene, camera));
+// 계산이 깨진 점(NaN·무한대)이 빛 번짐으로 퍼지지 않게 거름
+const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,0.0,1.0); }';
+composer.addPass(new ShaderPass({uniforms: {tDiffuse: {value: null}}, vertexShader: VS, fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 v; bool bad(vec3 c){ return any(isnan(c))||any(isinf(c)); } void main(){ vec3 c = texture2D(tDiffuse,v).rgb; if(bad(c)) c = texture2D(tDiffuse,v+vec2(0.004,0.003)).rgb; if(bad(c)) c = vec3(0.2); gl_FragColor = vec4(clamp(c,0.0,14.0),1.0); }'}));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.85, 0.92); composer.addPass(bloom);
+// 해가 보일 때 빛줄기, 그늘은 보랏빛·밝은 곳은 복숭앗빛으로 물들이기, 가장자리 어둡게
+const rays = new ShaderPass({uniforms: {tDiffuse: {value: null}, uS: {value: V3()}}, vertexShader: VS, fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uS; varying vec2 v;
+  void main(){ vec4 c = texture2D(tDiffuse,v); float rn = fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);
+  if(uS.z>0.01){ vec2 d = (uS.xy-v)/26.0, p = v+d*rn; vec3 g = vec3(0.0); float w = 1.0; for(int i=0;i<24;i++){ p += d; if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0) break; vec3 s = min(texture2D(tDiffuse,p).rgb,vec3(3.0)); g += max(s-1.05,0.0)*w; w *= 0.95; } c.rgb += min(g*0.022,vec3(0.28))*uS.z; }
+  float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb = max(mix(vec3(l),c.rgb,1.20),0.0); c.rgb += vec3(0.020,0.008,0.030)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.045,0.995,0.965),smoothstep(0.25,0.9,l));
+  vec2 q = v-0.5; c.rgb *= 1.0-dot(q,q)*0.36; c.rgb += (rn-0.5)*0.006; gl_FragColor = c; }`}); composer.addPass(rays); composer.addPass(new OutputPass());
+let ratio = Math.min(devicePixelRatio, 1.5), slow = 0.016, frames = 0, quality = 0, fov = 52;
+function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+const eye = V3(0, 90, 260), look = V3(0, 30, 0), eyeTo = V3(), lookTo = V3();
+function follow(a, b, k, k2 = k) { eye.lerp(a, k); look.lerp(b, k2); }
+function moveCamera(dt, snap) {
+  const flyFov = flying ? Math.min(12, Math.hypot(vel.x, vel.z) * 0.26) : 0, wide = camera.aspect < 1 ? 66 : 52; fov = lerp(fov, (shot ? wide - 12 : wide) + flyFov, snap ? 1 : dt * 2.5); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (G.state === 'title') { const a = 0.55 + Math.sin(T * 0.03) * 0.25; eyeTo.set(Math.sin(a) * 300 - 20, 76, Math.cos(a) * 300); lookTo.set(-30, 40, -60); follow(eyeTo, lookTo, 1); }
+  else if (G.state === 'intro') { // 섬들을 훑고 너구리에게 내려옴
+    intro = Math.min(1, intro + dt / (G.n ? 5 : 21)); const e = intro * intro * (3 - 2 * intro), a = 1.9 * (1 - e), d = lerp(330, zoom, e ** 0.8); lookTo.set(0, lerp(34, pos.y + 1.6, e), lerp(-60, pos.z, e)); eyeTo.set(Math.sin(a) * d, lerp(100, pos.y + 1.6 + Math.sin(0.16) * zoom, e), Math.cos(a) * d + pos.z * e); eyeTo.y = Math.max(eyeTo.y, isleAt(eyeTo.x, eyeTo.z) >= 0 ? H(eyeTo.x, eyeTo.z) + 2 : -99); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 3));
+  } else if (shot) { // 편지 장면: 두 사람 옆에서 천천히 다가감
+    shot.t += dt; const c = hosts[shot.i], s = spots[shot.i], a = s.home + shot.side * (1.02 - shot.t * 0.006), near = shot.close ?? 0, low = ['dog', 'grandpa'].includes(LETTERS[KEYS[G.n]]?.cast), mx = lerp((c.x + pos.x) / 2, c.x, 0.35 + near * 0.5), mz = lerp((c.z + pos.z) / 2, c.z, 0.35 + near * 0.5), d = Math.max(2.9, 5.2 - near * 1.7 - shot.t * 0.012) * (camera.aspect < 1 ? 1.35 : 1), y = floorAt(c.x, c.z);
+    const under = $('#letter').hidden ? 0.28 : 0; const o = under || camera.aspect < 1.1 ? 0 : 1.15, ox = -Math.sin(a) * o, oz = Math.cos(a) * o; // 편지지는 오른쪽에 뜨므로 인물을 왼쪽에 둠
+    lookTo.set(mx - ox, y + (low ? 0.95 : 1.22) - under, mz - oz); eyeTo.set(mx - ox + Math.cos(a) * d, y + (low ? 1.3 : 1.55), mz - oz + Math.sin(a) * d); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 1.9));
+  } else if (show) { // 낮은 곳에서 싹을 보다가 → 솟는 나무를 올려다보고 → 물러나며 살아나는 섬을 내려다봄
+    const s = spots[show.i], q = show.p, top = giants[show.i].top, r1 = smoothstep(q, 0.12, 0.5), r2 = smoothstep(q, 0.56, 1), a = show.yaw - q * 0.95, d = 12 + r1 * (top * 0.75 + 3) + r2 * 34, y0 = H(s.x, s.z);
+    lookTo.set(s.x, y0 + lerp(1.6, top * 0.55, r1) - r2 * top * 0.2, s.z); eyeTo.set(s.x + Math.sin(a) * d, y0 + 2.4 + r1 * 1.2 + r2 * 34, s.z + Math.cos(a) * d); eyeTo.y = Math.max(eyeTo.y, floorAt(eyeTo.x, eyeTo.z) + 1.6); follow(eyeTo, lookTo, 1 - Math.exp(-dt * 2.6 * speed()));
+  }
+  else if (G.state === 'over' && G.vista) { const a = T * 0.022 + 2.6; lookTo.set(0, 84, 0); eyeTo.set(Math.sin(a) * 185, 66, Math.cos(a) * 185); follow(eyeTo, lookTo, 1 - Math.exp(-dt * 0.9)); }
+  else {
+    idleLook += dt; if (edgeTurn) { yaw -= edgeTurn * dt * 1.5; idleLook = 0; } const v = Math.hypot(vel.x, vel.z); if ((MOBILE || ride) && v > 3 && idleLook > (ride ? 1 : 1.6) && !lookP) { const d = wrap(heading + Math.PI - yaw); if (Math.abs(d) < 2.4 || ride) yaw += d * dt * (ride ? 1.5 : 0.9); if (ride) pitch = lerp(pitch, 0.24, dt); } // 가는 쪽으로 천천히 따라 돎
+    let d = zoom * (flying ? 1.25 : 1) + v * 0.1; const cx = Math.sin(yaw), cz = Math.cos(yaw); // 나무나 집이 가리면 그 앞까지 다가감
+    for (const o of solids) { const ox = o.x - pos.x, oz = o.z - pos.z, t = ox * cx + oz * cz; if (t < 0.8 || t > d + o.r || pos.y > o.y + o.h || pos.y < o.y - 4) continue; const s = Math.abs(ox * cz - oz * cx), r = o.r + 0.25; if (s < r) d = Math.min(d, Math.max(3.6, (t - Math.sqrt(r * r - s * s)) / Math.cos(pitch))); }
+    lookTo.set(pos.x, pos.y + 1.75, pos.z); eyeTo.set(pos.x + cx * Math.cos(pitch) * d, pos.y + 1.75 + Math.sin(pitch) * d + Math.max(0, 5 - d) * 0.5, pos.z + cz * Math.cos(pitch) * d); const f = floorAt(eyeTo.x, eyeTo.z, eyeTo.y); eyeTo.y = Math.max(eyeTo.y, f + 0.7, level(eyeTo.x, eyeTo.z) + 0.6, CLOUD + 12); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 9), snap ? 1 : 1 - Math.exp(-dt * 14));
+  }
+  camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld();
+}
+const goal = () => G.state === 'carry' ? hosts[G.at] : G.state === 'seek' ? mail : null; let lastK = -2;
+function overlay(dt) {
+  const w = innerWidth, h = innerHeight, on = !document.body.classList.contains('busy'); camera.getWorldDirection(v3); const face = Math.atan2(v3.x, -v3.z), half = $('#compass').clientWidth / 2, gl = goal();
+  const mark = (e, x, z, vis) => { const p = wrap(Math.atan2(x - pos.x, -(z - pos.z)) - face) / 1.75; e.style.opacity = vis && Math.abs(p) < 1 ? Math.min(1, (1 - Math.abs(p)) * 3) : 0; e.style.transform = `translateX(${(p * half).toFixed(1)}px) translateX(-50%)`; };
+  if (on) { for (let i = 0; i < B; i++) mark(ticks[i], spots[i].x, spots[i].z, true); mark(ticks[B], gl?.x ?? 0, gl?.z ?? 0, !!gl); }
+  tags.forEach((t, i) => { const s = spots[i], d = Math.hypot(pos.x - s.x, pos.z - s.z); v3.set(s.x, H(s.x, s.z) + lerp(14, 30, Math.min(1, giants[i].size)), s.z).project(camera); const ok = on && v3.z < 1 && Math.abs(v3.x) < 1.05 && d > 30; t.el.style.opacity = ok ? 1 : 0; if (ok) { t.el.style.transform = `translate(${((v3.x * 0.5 + 0.5) * w).toFixed(1)}px,${Math.max(MOBILE ? 150 : 104, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; const m = Math.round(d / 10) * 10 + 'm', q = t.el.lastChild; if (q.textContent !== m) q.textContent = m; } });
+  // 말풍선
+  let best = null; if (on && !flying) for (const c of cast) if (c.near && c.d < 7 && !(G.state === 'carry' && c === hosts[G.at]) && (!best || c.d < best.c.d)) best = {c, name: c.name, text: c.say[c.line % c.say.length], p: c.m.root.position, up: 2.15}; if (on && grannyT >= 1 && Math.hypot(granny.root.position.x - pos.x, granny.root.position.z - pos.z) < (best?.c.d ?? 5)) best = {name: '정우 어머니', text: GRANDMA_AFTER.replace(/[()]/g, ''), p: granny.root.position, up: 2};
+  const b = $('#bubble'); if (best) { v3.copy(best.p); v3.y += best.up; v3.project(camera); if (b.dataset.t !== best.text) { b.dataset.t = best.text; b.innerHTML = '<b></b>'; b.firstChild.textContent = best.name; b.append(best.text.replace(/^\((.*)\)$/, '$1')); } b.style.transform = `translate(${clamp((v3.x * 0.5 + 0.5) * w, 150, w - 150).toFixed(1)}px,${Math.max(190, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; } b.style.opacity = best && v3.z < 1 ? 1 : 0;
+  // 섬에 처음 들어설 때 이름
+  const k = isleAt(pos.x, pos.z); if (on && k !== lastK) { if (k >= 0 && k < B) { caption(LIFE[k] ? `${ISLE_NAME[k]}, ${ISLE_LINE[k]}` : `${ISLE_NAME[k]}, 편지가 끊겨 색을 잃은 섬`); setTimeout(() => { if (G.state !== 'intro' && G.state !== 'bloom') caption(''); }, 3600); } lastK = k; }
+  if (toastT > 0 && (toastT -= dt) <= 0) $('#toast').classList.remove('on'); if (MOBILE) { $('#land').hidden = !flying; $('#jump').textContent = flying ? '위로' : '날기'; }
+}
+function guide() { // 받는 분까지 이어지는 빛의 길
+  if (!trail.visible) return; const c = hosts[G.at], y = floorAt(c.x, c.z), L = Math.hypot(c.x - pos.x, c.z - pos.z), up = Math.min(42, L * 0.16); trail.material.visible = !flying || L > 40; for (let i = 0; i < TN; i++) { const t = ((i + (T * 2.4) % 1) / TN) ** 1.35; trailP[i * 3] = lerp(pos.x, c.x, t) + Math.sin(t * 9 + T * 0.6) * 1.6 * Math.sin(t * Math.PI); trailP[i * 3 + 1] = lerp(pos.y + 1.4, y + 1.5, t) + Math.sin(t * Math.PI) * up; trailP[i * 3 + 2] = lerp(pos.z, c.z, t) + Math.cos(t * 8 + T * 0.5) * 1.6 * Math.sin(t * Math.PI); } trail.geometry.attributes.position.needsUpdate = true;
+}
+const speed = () => G.state === 'bloom' && G.n > 1 && held('Space') ? 5 : 1; // 두 번째 나무부터는 빨리 넘길 수 있음
+function step(dt, snap) {
+  T += dt; U.uT.value = T; const td = dt * speed(); for (const w of [...tweens]) { w.t = Math.min(1, w.t + td / w.s); w.f(w.t); if (w.t >= 1) { tweens.splice(tweens.indexOf(w), 1); w.done(); } }
+  light(); fill.intensity = lerp(fill.intensity, shot ? 0.8 + U.uGlow.value * 8 : 0, Math.min(1, dt * 2)); if (shot) fill.position.copy(eye).lerp(look, 0.25).setY(eye.y + 1.2); walk(dt); moveCamera(dt, snap); people(dt, T); guide(); birds(T); villages(dt); music(dt);
+  const far = G.state === 'title' || G.state === 'intro' && intro < 0.7 || G.state === 'over' && G.vista, c = show ? v3.set(spots[show.i].x, H(spots[show.i].x, spots[show.i].z), spots[show.i].z) : far ? v3.set(0, 30, 0) : v3.copy(pos), q = 124 / 2048 * 4; sun.target.position.set(Math.round(c.x / q) * q, Math.round(c.y), Math.round(c.z / q) * q); sun.position.copy(sun.target.position).addScaledVector(U.uSun.value, 230); sun.target.updateMatrixWorld();
+  camera.getWorldDirection(v3); for (const m of flora.meadow) { const o = show || shot || far ? eye : pos; m.uC.value.set(o.x + v3.x * m.S * 0.3, o.z + v3.z * m.S * 0.3); }
+  giants.forEach((g, i) => { if (g.size) { g.u.value = g.size; g.bulbs.visible = g.size > 0.9; g.g.rotation.z = Math.sin(T * 0.7 + i) * 0.004; g.l.intensity = g.size * (10 + U.uGlow.value * 80) + (show?.i === i ? hush * 160 : 0); g.bulbs.material.color.setRGB(1.0 + U.uGlow.value * 1.3, 0.62 + U.uGlow.value * 0.42, 0.28 + U.uGlow.value * 0.12); } }); hero.root.visible = G.state !== 'title';
+  { mail.t = Math.min(1, mail.t + dt / 3.4); const y = floorAt(mail.x, mail.z) + 0.55, e = 1 - (1 - mail.t) ** 3, r = chief.root; r.visible = !['ask', 'carry', 'scene', 'bloom'].includes(G.state); if (mail.from && mail.t < 1) { r.position.set(lerp(mail.from.x, mail.x, e), lerp(mail.from.y, y, e), lerp(mail.from.z, mail.z, e)); r.rotation.y = Math.atan2(mail.x - mail.from.x, mail.z - mail.from.z); } else { r.position.set(mail.x, y + Math.sin(T * 1.6) * 0.12, mail.z); r.rotation.y += wrap(Math.atan2(pos.x - mail.x, pos.z - mail.z) - r.rotation.y) * dt * 2; } chief.wing.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (0.25 + Math.sin(T * (mail.t < 1 ? 11 : 2.4)) * (mail.t < 1 ? 0.6 : 0.16)); }); }
+  for (const w of words) if (!w.got) { w.m.position.y = w.y + Math.sin(T * 1.3 + w.p) * 0.2; w.m.children[1].rotation.y = T; } if (lamps.m.visible) lamps.u.uRise.value += dt;
+  { const x = show ? spots[show.i].x : U.uHero.value.x, z = show ? spots[show.i].z : U.uHero.value.z, k = isleAt(x, z); sky.drift(k >= 0 && !(show ? show.p > 0.56 : lifeAt(x, z)) ? 9 : k, dt); } if (far) U.uHero.value.copy(eye); else if (show) U.uHero.value.copy(eye).lerp(look, 0.35);
+  v3.copy(camera.position).addScaledVector(U.uSun.value, 1000).project(camera); const out = Math.max(Math.abs(v3.x), Math.abs(v3.y)); rays.uniforms.uS.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5, v3.z < 1 ? 1 - smoothstep(out, 1, 1.7) : 0); overlay(dt);
+}
+const clock = new THREE.Clock();
+function loop() {
+  requestAnimationFrame(loop); const raw = clock.getDelta(); step(Math.min(raw, 0.05)); composer.render();
+  // 느린 기기: 해상도 → 풀 양 → 그림자·빛 번짐 순서로 줄임
+  if (++frames > 50 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (slow > 0.027 && quality < 5) { quality++; if (quality === 1 || quality === 3) { ratio *= 0.75; resize(); } else if (quality === 5) { bloom.enabled = false; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else for (const m of flora.meadow) m.g.instanceCount = Math.floor(m.count * (quality === 2 ? 0.55 : 0.3)); frames = 0; slow = 0.016; } }
+}
+const old = load(); if (old?.n > 0 && old.n < KEYS.length) { $('#resume').hidden = false; $('#resume').textContent = `이어서 하기 (${old.n}통 배달함)`; $('#resume').onclick = () => begin(old.n, old.w ?? []); } $('#start').onclick = () => begin(0, []);
+resize(); setup(); LIFE.fill(999); hour = 5.2; step(0.001, true); window.__ready = true; $('#title').classList.remove('wait'); $('#loadmsg').textContent = '못 다한 말을, 하늘 섬에 있는 그 사람에게 전해 드립니다.'; $('#starts').hidden = false;
+window.__world = {G, renderer, step, pos, spots, hosts, words, mail, islets, H, slope, floorAt, giants, LIFE, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, begin, setup, press: go, glide, cam: (e, l) => { eye.set(...e); look.set(...l); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); U.uHero.value.copy(eye); for (const m of flora.meadow) { camera.getWorldDirection(v3); m.uC.value.set(eye.x + v3.x * m.S * 0.4, eye.z + v3.z * m.S * 0.4); } sky.drift(isleAt(eye.x, eye.z), 9); sky.drift(isleAt(eye.x, eye.z), 9); }, askMap, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; if ('flying' in o) { flying = o.flying; grounded = !flying; } idleLook = -99; }, info: () => renderer.info.render, state: () => ({quality, ratio, slow, flying, grounded, ride: ride?.t})}; // 브라우저 확인·디버깅용
+if (!/[?&]manual/.test(location.search)) loop();
