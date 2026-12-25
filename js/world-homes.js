@@ -23,9 +23,10 @@ export function buildHomes(X) {
   const lots = LOTS.map((two, i) => { const s = spots[i], list = two.map(l => frame(s.x, s.z, Math.cos(l.a), Math.sin(l.a))), an = annexOf(i); if (an) for (const h of an.houses) list.push(frame(h.x + h.u[0] * 17.2, h.z + h.u[1] * 17.2, -h.u[0], -h.u[1])); return list; });
   const signs = lots.map((list, i) => list.map((f, n) => { const p = f.at(13.4, 2.1), an = annexOf(i); return doorSign(scene, p.x, n < SLOTS ? floorAt(p.x, p.z) : an.y - 0.1, p.z, f.out + Math.PI, TINT[i]); }));
   const growth = buildGrowth(scene, X.renderer, X.flora, X.solids), plotOf = (i, n) => growth.plots[i]?.[n];
-  // 부속 섬은 넓어지는 대신 줄등과 깃발로 꾸밈
-  const party2 = annexes.map(an => { const top = (h, u) => V3(h.x + h.u[0] * u, an.y + 4.9, h.z + h.u[1] * u), t = an.at(9.8, 0), mid = V3(t.x, an.y + 5.2, t.z), p = an.on(1), gate = V3(p.x, p.y + 1.9, p.z); return [growth.garland(mid, top(an.houses[0], 2.2), 1.0), growth.garland(mid, top(an.houses[1], 2.2), 1.0), growth.garland(top(an.houses[0], 2.4), gate, 1.2), growth.garland(top(an.houses[1], 2.4), gate, 1.2)]; });
-  const dress = (i, t) => annexes.forEach((an, k) => { if (an.q.i === i) party2[k].forEach((f, n) => f(clamp(t * 1.6 - n * 0.15, 0, 1))); });
+  growth.onLock((b, k) => { X.jolt(0.05); X.thud(0.35 + k * 0.4); }); // 땅 조각이 맞물릴 때마다 쿵
+  // 부속 섬은 넓어지는 대신 벚꽃 섬의 종이등으로 꾸밈
+  const party2 = annexes.map(an => growth.deco(an.q.i, 0, [[0.6, -2.6], [0.6, 2.6], [6.2, -2.4], [6.2, 2.4], [10.6, -3.2], [10.6, 3.2]].map(([u, v]) => { const p = an.at(u, v); return {...p, y: an.y - 0.12, ry: Math.atan2(-an.q.c, -an.q.d)}; })));
+  const dress = (i, t) => annexes.forEach((an, k) => { if (an.q.i === i) party2[k].set(t); });
   const plane = paperPlane(scene); plane.visible = false;
   let T = Array(B).fill(null), folk = {}, guest = null, moves = [], clock = 0, stage = '', here = null;
   const homes = {cine: null, goal: null};
@@ -42,7 +43,7 @@ export function buildHomes(X) {
   }
 
   Object.assign(homes, {
-    floor: (x, z, y) => annexes.reduce((f, a) => Math.max(f, a.floor(x, z, y)), -Infinity),
+    floor: (x, z, y) => annexes.reduce((f, a) => Math.max(f, a.floor(x, z, y)), growth.floor(x, z, y)),
     nums: i => (T[i] ?? []).join(' · '),
     rooms(i) { const row = (T[i] ?? []).concat(Array(SLOTS).fill(null)), n = Math.max(1, Math.ceil((T[i]?.length ?? 0) / SLOTS)); return Array.from({length: n}, (_, p) => `<span class="rooms${p ? ' more' : ''}">${Array.from({length: SLOTS}, (_, q) => { const k = row[p * SLOTS + q]; return k == null ? '<i></i>' : `<i class="on" data-k="${k}">${k}</i>`; }).join('')}</span>`).join(''); },
     who: () => stage === 'cross' ? '다리 건너 새 집으로' : KEYS[G.n] === 13 ? '13번 집에 가는 길' : `${HOMES[KEYS[G.n]].who}의 새 집으로`,
@@ -137,19 +138,20 @@ export function buildHomes(X) {
     P.w = 0; caption(''); if (k !== 13) settled(k); else { m.say = [S.mateSay]; m.lock = false; } if (c) guest = null; next();
   }
 
-  // ---------- 이웃이 늘어 섬이 넓어지고 꾸며짐: 바깥에서 새 땅을 내려다보다가 광장으로 다가가고, 마을로 넘어가 줄등이 걸리는 것을 봄 ----------
+  // ---------- 이웃이 늘어 섬이 넓어지고 꾸며짐: 절벽 아래에서 떠오르는 땅 조각을 보다가, 새 장소로 다가가고, 마을로 넘어감 ----------
   async function flourish(i, n, h0) {
     const run = G.run, plot = plotOf(i, n), an = annexOf(i), s = isles[i], more = X.mobile ? '' : ' (Space를 누르고 있으면 빨리)', y = floorAt(s.x, s.z), at = V3(s.x, y, s.z); let u = 0, bell = 0, town = false; const CUT = 0.72; if (!plot && !an) return;
     if (plot) {
-      const q = plot.q, sd = q.n ? -1 : 1, R = Math.hypot(q.x - s.x, q.z - s.z), a0 = q.a + sd * 0.62, far = V3(s.x + Math.cos(a0) * (R + 62), y + 44, s.z + Math.sin(a0) * (R + 62)), near = V3(s.x + Math.cos(q.a + sd * 0.20) * (R + 25), q.y + 13, s.z + Math.sin(q.a + sd * 0.20) * (R + 25)), mid = V3(lerp(s.x, q.x, 0.72), y, lerp(s.z, q.z, 0.72));
-      homes.cine = {k: 2.4, cut: true, focus: mid, f(e, l) { if (u > CUT) { if (!town) { town = true; this.cut = true; this.focus = at; } const b = spots[i].home + 0.34 - (u - CUT) * 0.9, d = 25 - (u - CUT) * 14; e.set(s.x + Math.cos(b) * d, y + 6.5 + (u - CUT) * 5, s.z + Math.sin(b) * d); l.set(s.x, y + 5.2, s.z); return; } const m = smoothstep(u, 0.30, CUT); e.lerpVectors(far, near, m); l.set(lerp(q.x, s.x, 0.25 - m * 0.10), q.y + 1 + m * 2, lerp(q.z, s.z, 0.25 - m * 0.10)); }};
-      caption(`이웃이 늘어서 ${ISLE_NAME[i]}이 넓어져요` + more); [98, 131, 196, 262].forEach((f, k) => tone(f, k * 0.45, 0.08, 5, 'triangle', 1));
+      const q = plot.q, sd = q.n ? -1 : 1, R = Math.hypot(q.x - s.x, q.z - s.z), on = (a, r, h) => V3(s.x + Math.cos(a) * r, q.y + h, s.z + Math.sin(a) * r), under = on(q.a + sd * 0.74, R + 58, -7), over = on(q.a + sd * 0.50, R + 60, 30), near = on(q.a + sd * 0.24, R + 20, 9), mid = V3(lerp(s.x, q.x, 0.72), y, lerp(s.z, q.z, 0.72));
+      homes.cine = {k: 2.4, cut: true, focus: mid, f(e, l) { if (u > CUT) { if (!town) { town = true; this.cut = true; this.focus = at; } const b = spots[i].home + 0.34 - (u - CUT) * 0.9, d = 25 - (u - CUT) * 14; e.set(s.x + Math.cos(b) * d, y + 6.5 + (u - CUT) * 5, s.z + Math.sin(b) * d); l.set(s.x, y + 5.2, s.z); return; } const m0 = smoothstep(u, 0.04, 0.38), m = smoothstep(u, 0.40, 0.66); e.lerpVectors(under, over, m0).lerp(near, m); l.set(lerp(q.x, s.x, 0.10 + m * 0.02), q.y - 9 * (1 - m0) + m * 2.2, lerp(q.z, s.z, 0.10 + m * 0.02)); }};
+      caption(`이웃이 늘어서 ${ISLE_NAME[i]}이 넓어져요` + more);
     } else {
-      const m = an.mid; homes.cine = {k: 1.6, cut: true, focus: m, f(e, l) { const a = an.q.a + 1.0 - u * 0.6, d = 48 - u * 10; e.set(m.x + Math.cos(a) * d, an.y + 15, m.z + Math.sin(a) * d); l.set(m.x + an.q.c * 6, an.y + 2, m.z + an.q.d * 6); }}; caption('부속 섬에도 줄등과 깃발이 걸렸어요' + more);
+      const m = an.mid; homes.cine = {k: 1.6, cut: true, focus: m, f(e, l) { const a = an.q.a + 1.0 - u * 0.6, d = 48 - u * 10; e.set(m.x + Math.cos(a) * d, an.y + 15, m.z + Math.sin(a) * d); l.set(m.x + an.q.c * 6, an.y + 2, m.z + an.q.d * 6); }}; caption('부속 섬에도 분홍 종이등이 걸렸어요' + more);
     }
-    let said = false, lit = false; await tween(X.calm ? 0.6 : plot ? 14 : 6, t => { u = t; plot ? plot.set(t, true) : dress(i, t); if (plot && t > 0.46 && !said) { said = true; caption(`새 땅에 ${plot.name}이 생겼어요`.replace('정자이', '정자가')); } if (plot && town && !lit) { lit = true; caption(n ? '마을에 줄등과 깃발이 더 걸렸어요' : '마을에도 줄등과 깃발이 걸려요'); } growth.shower(plot ? at : V3(an.x, an.y, an.z), clamp((t - (plot ? 0.62 : 0.5)) / 0.38, 0, 1)); const b = Math.floor((t - 0.5) / 0.04); if (t > 0.5 && b > bell && bell < 12) { bell = b; tone(SCALE[(bell * 2) % 10], 0, 0.05, 2); } X.hour(lerp(h0, G.n, t)); }); if (run !== G.run) return;
-    plot ? plot.set(1) : dress(i, 1); X.reland(); growth.shower(at, 0); await wait(0.9);
+    let said = false, lit = false; await tween(X.calm ? 0.6 : plot ? 16 : 6, t => { u = t; plot ? plot.set(t, true) : dress(i, t); if (plot && t > 0.5 && !said) { said = true; caption(`새 땅에 ${josa(plot.name)} 생겼어요`); } if (plot && town && !lit) { lit = true; caption(plot.say); } growth.shower(i, plot ? at : V3(an.x, an.y, an.z), clamp((t - (plot ? 0.62 : 0.5)) / 0.38, 0, 1)); const b = Math.floor((t - 0.5) / 0.04); if (t > 0.5 && b > bell && bell < 12) { bell = b; tone(SCALE[(bell * 2) % 10], 0, 0.05, 2); } X.hour(lerp(h0, G.n, t)); }); if (run !== G.run) return;
+    plot ? plot.set(1) : dress(i, 1); X.reland(); growth.shower(i, at, 0); await wait(0.9);
   }
+  const josa = w => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '이' : '가');
 
   // ---------- 집들이 초대장: 찾을 때 두드리는 문 수 ----------
   async function party() {
@@ -158,7 +160,7 @@ export function buildHomes(X) {
       X.drawMap(k, null); $('#who2').textContent = HOMES[k].who; $('#mapgo').hidden = true; const path = chainFind(T, k, B).path, old = probeSteps[k];
       $('#mapq').textContent = `${k}번 ${HOMES[k].who} 집은 문을 몇 번 두드려야 찾을까요?`; $('#mapm').textContent = n ? '이번에는 이 이웃이에요. 제 섬 첫째 집부터 차례로 문패를 확인해요.' : `${PARTY}. ${k} % ${B} = ${k % B}번 섬에 가서, 첫째 집부터 차례로 문패를 확인해요.`;
       const got = await new Promise(r => opts(Array.from({length: max}, (_, i) => [`${i + 1}번`, () => r(i + 1)]))); if (life !== G.run) return; opts(null); cell(k % B).classList.add('hit');
-      for (const [i, q] of path.entries()) { const e = $(`#ring [data-k="${q}"]`); e.classList.add('knock'); tone(180, 0, 0.12, 0.1, 'triangle', 0.004); tone(180, 0.16, 0.12, 0.1, 'triangle', 0.004); $('#mapm').textContent = `똑똑, ${i + 1}번째 문. ${q}번 집이에요.` + (q === k ? ' 찾았다!' : i === SLOTS - 1 ? ' 다리를 건너 부속 섬으로 가요.' : ' 다음 집으로 가요.'); await wait(1.5); if (life !== G.run) return; if (q !== k) e.classList.replace('knock', 'miss'); }
+      for (const [i, q] of path.entries()) { const e = $(`#ring [data-k="${q}"]`); e.classList.add('knock'); tone(180, 0, 0.12, 0.1, 'triangle', 0.004); tone(180, 0.16, 0.12, 0.1, 'triangle', 0.004); $('#mapm').textContent = `똑똑, ${i + 1}번째 문. ${q}번 집이에요.` + (q === k ? ' 찾았다!' : i === SLOTS - 1 ? ' 다리를 건너 부속 섬으로 가요.' : ' 다음 집으로 가요.'); await wait(q === k ? 0.9 : 1.05); if (life !== G.run) return; if (q !== k) e.classList.replace('knock', 'miss'); }
       [5, 7, 8].forEach((s, i) => tone(SCALE[s], i * 0.1, 0.08)); $('#mapq').textContent = `${got === path.length ? '맞았어요!' : '함께 세어 보니'} 문을 ${path.length}번 두드렸어요`;
       $('#mapm').textContent = n ? `첫째 날에는 다른 번호에 밀려나서 편지함을 ${old}곳이나 확인해야 했어요. 오늘은 제 섬에 있으니 바로 찾아요.` : `부속 섬이 길어질수록 더 많이 두드려야 해요. 체이닝에서는 이 줄의 길이가 찾는 시간이에요.`;
       await new Promise(r => { const g = $('#mapgo'); g.hidden = false; g.textContent = n ? '집들이 시작하기' : '다음 초대장'; g.onclick = r; }); if (life !== G.run) return;

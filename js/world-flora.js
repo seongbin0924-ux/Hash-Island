@@ -1,7 +1,7 @@
 // 땅과 식물: 섬 몸통, 물과 폭포, 풀, 들꽃, 섬마다 다른 나무, 바위, 배달하면 자라는 큰 나무
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {HUB, U, COMMON, H, isles, ponds, stream, spots, coast, edge, sector, isleAt, slope, roadGap, stamp, shade, bakeLand, ANNEX, env, canvasTex, noise, fbm, ridge, rnd} from './world-map.js';
+import {HUB, U, COMMON, H, isles, ponds, stream, spots, coast, edge, sector, isleAt, slope, roadGap, stamp, shade, bakeLand, ANNEX, lobes, env, canvasTex, noise, fbm, ridge, rnd} from './world-map.js';
 import {PHOTO} from './world-photo.js';
 import {sproutWood, sproutLeaf, growHead, growBody, growDepth} from './world-bloom.js';
 
@@ -43,7 +43,7 @@ export function leafMat(kind, color = '#fff', {glow = 0, snow = 0, sway = 1, gro
       #else
       transformed.xz += vec2(0.86,0.5)*sin(uT*1.1+transformed.y*0.4+transformed.x*0.6)*0.06*smoothstep(3.0,9.0,transformed.y);
       #endif
-      ${grow ? growBody(false) : ''}`);
+      ${grow ? growBody(false, kind === 'frond') : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD,vUp;' + (grow ? 'varying float vNew;' : '')).replace('#include <normal_fragment_begin>', 'vec3 leafy = texture2D(map,vMapUv).rgb; vec3 normal = normalize(vNormal+(leafy.r-0.55)*vec3(0.9,1.1,0.4)); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.59,0.11))),diffuseColor.rgb,0.84)*mix(0.30,1.02,vD); diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.90,0.94,1.0),smoothstep(0.15,0.7,vUp+vD*0.25)*${snow.toFixed(2)});
         totalEmissiveRadiance = diffuseColor.rgb*uSunC*pow(max(dot(normalize(vRay),uSun),0.0),4.0)*0.42 + diffuseColor.rgb*${glow.toFixed(2)}*(0.30+uGlow);${grow ? 'totalEmissiveRadiance += (diffuseColor.rgb*0.75+vec3(0.10,0.07,0.03))*vNew;' : ''}`);
@@ -84,28 +84,58 @@ export function frondGeo(n, len, width, up, droop, [ox, oy, oz] = [0, 0, 0], til
 // ---------- 줄기 ----------
 export const BARK = PHOTO.bark;
 export const barkMat = color => env(new THREE.MeshStandardMaterial({color, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 5}), 'std', null, true);
-export function tube(pts, r0, r1, seg = 8, bulge = 0, sides = 9) {
-  const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, seg, 1, sides), p = g.attributes.position, w = sides + 1;
-  for (let i = 0; i <= seg; i++) { const t = i / seg, o = c.getPointAt(t), k = lerp(r0, r1, t ** 0.6) * (1 + bulge * Math.sin(Math.min(1, t * 1.5) * Math.PI)); for (let j = 0; j <= sides; j++) { const q = i * w + j; p.setXYZ(q, o.x + (p.getX(q) - o.x) * k, o.y + (p.getY(q) - o.y) * k, o.z + (p.getZ(q) - o.z) * k); } }
-  g.computeVertexNormals(); return g;
+export function tube(pts, r0, r1, seg = 8, bulge = 0, sides = 9, s0 = null) { // s0: 뿌리에서 이 가지가 시작하는 곳까지의 길이. 주면 자라는 연출에 쓰는 aS를 적어 둠(world-bloom.js)
+  const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, seg, 1, sides), p = g.attributes.position, w = sides + 1, A = [], L = s0 == null ? 0 : c.getLength();
+  for (let i = 0; i <= seg; i++) { const t = i / seg, o = c.getPointAt(t), k = lerp(r0, r1, t ** 0.6) * (1 + bulge * Math.sin(Math.min(1, t * 1.5) * Math.PI)); for (let j = 0; j <= sides; j++) { const q = i * w + j; if (s0 != null) A.push(o.x, o.y, o.z, s0 + t * L); p.setXYZ(q, o.x + (p.getX(q) - o.x) * k, o.y + (p.getY(q) - o.y) * k, o.z + (p.getZ(q) - o.z) * k); } }
+  if (s0 != null) g.setAttribute('aS', new THREE.Float32BufferAttribute(A, 4)); g.computeVertexNormals(); return g;
 }
 export function trunkGeo(h, r, spread = 1) { // 뿌리가 벌어지고 가지가 갈라지는 줄기
-  const parts = [tube([V(0, -0.5, 0), V(h * 0.04, h * 0.35, 0), V(-h * 0.03, h * 0.7, h * 0.03), V(0, h * 1.08, 0)], r * 1.25, r * 0.4)];
-  for (let i = 0; i < 5; i++) { const a = i * 1.7 + 0.4, y = h * (0.46 + i * 0.08); parts.push(tube([V(0, y, 0), V(Math.cos(a) * h * 0.15 * spread, y + h * 0.12, Math.sin(a) * h * 0.15 * spread), V(Math.cos(a) * h * 0.36 * spread, y + h * 0.24, Math.sin(a) * h * 0.36 * spread)], r * 0.5, r * 0.13, 5)); }
-  for (let i = 0; i < 5; i++) { const a = i * 1.257; parts.push(tube([V(0, r * 1.8, 0), V(Math.cos(a) * r * 1.4, r * 0.5, Math.sin(a) * r * 1.4), V(Math.cos(a) * r * 3, -r * 0.6, Math.sin(a) * r * 3)], r * 0.65, r * 0.18, 4)); }
+  const parts = [tube([V(0, -0.5, 0), V(h * 0.04, h * 0.35, 0), V(-h * 0.03, h * 0.7, h * 0.03), V(0, h * 1.08, 0)], r * 1.25, r * 0.4, 14, 0, 11, 0)];
+  for (let i = 0; i < 5; i++) { const a = i * 1.7 + 0.4, y = h * (0.46 + i * 0.08); parts.push(tube([V(0, y, 0), V(Math.cos(a) * h * 0.15 * spread, y + h * 0.12, Math.sin(a) * h * 0.15 * spread), V(Math.cos(a) * h * 0.36 * spread, y + h * 0.24, Math.sin(a) * h * 0.36 * spread)], r * 0.5, r * 0.13, 6, 0, 9, y)); }
+  for (let i = 0; i < 5; i++) { const a = i * 1.257; parts.push(tube([V(0, r * 1.8, 0), V(Math.cos(a) * r * 1.4, r * 0.5, Math.sin(a) * r * 1.4), V(Math.cos(a) * r * 3, -r * 0.6, Math.sin(a) * r * 3)], r * 0.65, r * 0.18, 4, 0, 9, 0)); }
+  return mergeGeometries(parts);
+}
+// 광장의 큰 나무 줄기: 굽은 가지마다 잔가지가 갈라져 하늘을 감싸듯 벌어짐
+function bigTrunk(h, r, spread = 1, tall = 1.02) {
+  const parts = [tube([V(0, -0.5, 0), V(h * 0.045, h * 0.3, h * 0.02), V(-h * 0.04, h * 0.64, h * 0.03), V(h * 0.02, h * 1.0, -h * 0.01), V(0, h * tall * 1.32, 0)], r * 1.3, r * 0.10, 30, 0, 16, 0)];
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.4 + 0.3, y = h * (0.42 + i * 0.052), L = h * (0.66 - i * 0.022) * spread * 0.75, up = 0.5 + (i % 3) * 0.14, w = r * (0.46 - i * 0.018), at = t => V(Math.cos(a + t * 0.35) * L * t, y + L * up * t ** 0.8 + Math.sin(t * 5 + i) * 0.03 * L, Math.sin(a + t * 0.35) * L * t);
+    parts.push(tube([V(0, y - h * 0.03, 0), at(0.25), at(0.6), at(1)], w, w * 0.12, 14, 0, 9, y));
+    for (let k = 0; k < 4; k++) { const t = 0.34 + k * 0.17, o = at(t), b = a + (k % 2 ? 0.75 : -0.7), l = L * (0.52 - k * 0.07); parts.push(tube([o, V(o.x + Math.cos(b) * l * 0.5, o.y + l * 0.28, o.z + Math.sin(b) * l * 0.5), V(o.x + Math.cos(b * 1.05) * l, o.y + l * 0.75, o.z + Math.sin(b * 1.05) * l)], w * (0.5 - k * 0.07), 0.02, 7, 0, 6, y + L * t * 1.15)); }
+  }
+  for (let i = 0; i < 7; i++) { const a = i * 0.9; parts.push(tube([V(0, r * 2.2, 0), V(Math.cos(a) * r * 1.3, r * 0.7, Math.sin(a) * r * 1.3), V(Math.cos(a) * r * 2.7, -r * 0.5, Math.sin(a) * r * 2.7)], r * 0.6, r * 0.16, 6, 0, 9, 0)); }
   return mergeGeometries(parts);
 }
 function baobabTrunk(h, r) { // 배불뚝이 줄기 위로 짧은 가지가 뿌리처럼 벌어짐
-  const parts = [tube([V(0, -0.6, 0), V(0.1 * r, h * 0.3, 0), V(-0.05 * r, h * 0.7, 0.08 * r), V(0, h, 0)], r * 1.12, r * 0.60, 14, 0.24, 16)];
-  for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2, l = h * (0.34 + (i % 3) * 0.06); parts.push(tube([V(Math.cos(a) * r * 0.25, h * 0.88, Math.sin(a) * r * 0.25), V(Math.cos(a) * l * 0.55, h * 1.02 + (i % 2) * h * 0.06, Math.sin(a) * l * 0.55), V(Math.cos(a) * l, h * 1.22 + (i % 2) * h * 0.08, Math.sin(a) * l)], r * 0.34, r * 0.07, 6)); }
-  for (let i = 0; i < 7; i++) { const a = i * 0.9; parts.push(tube([V(Math.cos(a) * r * 0.6, h * 0.22, Math.sin(a) * r * 0.6), V(Math.cos(a) * r * 1.25, h * 0.05, Math.sin(a) * r * 1.25), V(Math.cos(a) * r * 1.9, -0.5, Math.sin(a) * r * 1.9)], r * 0.34, r * 0.12, 4)); }
+  const parts = [tube([V(0, -0.6, 0), V(0.1 * r, h * 0.3, 0), V(-0.05 * r, h * 0.7, 0.08 * r), V(0, h, 0)], r * 1.12, r * 0.60, 14, 0.24, 16, 0)];
+  for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2, l = h * (0.34 + (i % 3) * 0.06); parts.push(tube([V(Math.cos(a) * r * 0.25, h * 0.88, Math.sin(a) * r * 0.25), V(Math.cos(a) * l * 0.55, h * 1.02 + (i % 2) * h * 0.06, Math.sin(a) * l * 0.55), V(Math.cos(a) * l, h * 1.22 + (i % 2) * h * 0.08, Math.sin(a) * l)], r * 0.34, r * 0.07, 6, 0, 9, h * 0.88)); }
+  for (let i = 0; i < 7; i++) { const a = i * 0.9; parts.push(tube([V(Math.cos(a) * r * 0.6, h * 0.22, Math.sin(a) * r * 0.6), V(Math.cos(a) * r * 1.25, h * 0.05, Math.sin(a) * r * 1.25), V(Math.cos(a) * r * 1.9, -0.5, Math.sin(a) * r * 1.9)], r * 0.34, r * 0.12, 4, 0, 9, 0)); }
   return mergeGeometries(parts);
 }
 const baobabCrown = (h, per, size) => crownGeo(Array.from({length: 9}, (_, i) => { const a = i * 0.785 + 0.2, l = i === 8 ? 0 : h * (0.36 + (i % 3) * 0.06); return [Math.cos(a) * l, h * 1.26 + (i % 2) * h * 0.09, Math.sin(a) * l, h * 0.19, 0.55]; }), per, size);
-const palmTrunk = (h, r) => mergeGeometries([tube([V(0, -0.5, 0), V(h * 0.07, h * 0.35, 0), V(h * 0.10, h * 0.7, 0.03 * h), V(h * 0.05, h, 0.05 * h)], r * 1.3, r * 0.75, 12), ...Array.from({length: 14}, (_, i) => new THREE.CylinderGeometry(r * 1.12, r * 0.85, h * 0.035, 9).translate(h * 0.09 * Math.sin(Math.min(1, i / 9) * 1.5), h * (0.1 + i * 0.062), h * 0.0036 * i))].map(g => (g.index ? g.toNonIndexed() : g)));
+const palmTrunk = (h, r) => mergeGeometries([tube([V(0, -0.5, 0), V(h * 0.07, h * 0.35, 0), V(h * 0.10, h * 0.7, 0.03 * h), V(h * 0.05, h, 0.05 * h)], r * 1.3, r * 0.75, 12, 0, 9, 0), ...Array.from({length: 14}, (_, i) => { const g = new THREE.CylinderGeometry(r * 1.12, r * 0.85, h * 0.035, 9), x = h * 0.09 * Math.sin(Math.min(1, i / 9) * 1.5), y = h * (0.1 + i * 0.062), z = h * 0.0036 * i; g.translate(x, y, z).setAttribute('aS', new THREE.Float32BufferAttribute(Array.from({length: g.attributes.position.count}, () => [x, y, z, y]).flat(), 4)); return g; })].map(g => (g.index ? g.toNonIndexed() : g)));
+// 큰 전나무: 층층이 돌려난 가지가 끝에서 살짝 들려 올라감
+function firTrunk(h, r) {
+  const parts = [tube([V(0, -0.8, 0), V(0.3, h * 0.3, 0), V(-0.2, h * 0.65, 0.2), V(0, h, 0)], r, r * 0.15, 26, 0, 12, 0)];
+  for (let i = 0; i < 54; i++) {
+    const f = i / 54, y = h * (0.2 + f * 0.75), a = i * 2.4, L = h * 0.27 * (1 - f * 0.86), w = r * 0.2 * (1 - f * 0.7), c = Math.cos(a), s = Math.sin(a), at = (t, d) => V(c * L * t, y + d * L, s * L * t);
+    parts.push(tube([at(0, 0.02), at(0.4, -0.02), at(0.75, -0.07), at(1, 0.05)], w, w * 0.15, 7, 0, 6, y));
+    for (const [t, b] of [[0.45, 0.8], [0.62, -0.8]]) { const o = at(t, -0.04), l = L * 0.38; parts.push(tube([o, V(o.x + Math.cos(a + b) * l * 0.5, o.y - l * 0.05, o.z + Math.sin(a + b) * l * 0.5), V(o.x + Math.cos(a + b) * l, o.y + l * 0.12, o.z + Math.sin(a + b) * l)], w * 0.5, 0.015, 4, 0, 5, y + L * t)); }
+  }
+  return mergeGeometries(parts);
+}
+// 큰 반얀나무에서 땅까지 내려온 뿌리 기둥
+function hangRoots(h, r) {
+  const parts = [];
+  for (let i = 0; i < 10; i++) for (const t of i % 2 ? [0.34] : [0.3, 0.56]) { // bigTrunk의 가지 위에서 시작해야 공중에 뜨지 않음
+    const a = i * 2.4 + 0.3 + t * 0.35, L = h * (0.66 - i * 0.022) * 0.84, R = L * t, y = h * (0.42 + i * 0.052) + L * (0.5 + (i % 3) * 0.14) * t ** 0.8, w = 0.1 + (i % 3) * 0.05;
+    parts.push(tube([V(Math.cos(a) * R, y, Math.sin(a) * R), V(Math.cos(a + 0.1) * R * 1.03, y * 0.5, Math.sin(a + 0.1) * R * 1.03), V(Math.cos(a) * R * 1.08, -0.4, Math.sin(a) * R * 1.08)], w, w * 1.7, 10, 0, 7, y));
+  }
+  return mergeGeometries(parts);
+}
 function banyanTrunk(h, r) { // 가지에서 뿌리가 땅까지 내려온 밀림의 나무
   const parts = [trunkGeo(h, r, 1.25)];
-  for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, d = r * (1.0 + (i % 3) * 0.55); parts.push(tube([V(Math.cos(a) * d * 0.5, h * 0.62, Math.sin(a) * d * 0.5), V(Math.cos(a) * d, h * 0.34, Math.sin(a) * d), V(Math.cos(a) * d * 1.15, -0.5, Math.sin(a) * d * 1.15)], r * 0.16, r * 0.24, 5, 0, 6)); }
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, d = r * (1.0 + (i % 3) * 0.55); parts.push(tube([V(Math.cos(a) * d * 0.5, h * 0.62, Math.sin(a) * d * 0.5), V(Math.cos(a) * d, h * 0.34, Math.sin(a) * d), V(Math.cos(a) * d * 1.15, -0.5, Math.sin(a) * d * 1.15)], r * 0.16, r * 0.24, 5, 0, 6, h * 0.7)); }
   return mergeGeometries(parts);
 }
 function firBalls(h, w, layers) { const b = []; for (let i = 0; i < layers; i++) { const t = i / layers, y = h * (0.2 + t * 0.78), r = w * (1 - t) + w * 0.06, n = Math.max(1, Math.round(r / w * 7)); for (let k = 0; k < n; k++) { const a = k / n * 6.283 + i; b.push([Math.cos(a) * r * 0.62, y - r * 0.14, Math.sin(a) * r * 0.62, w * 0.16 + r * 0.16, 0.7]); } } return b; }
@@ -199,7 +229,7 @@ export function buildFlora(scene, solids, islets) {
   });
 
   // ---------- 하늘길에 떠 있는 작은 바위섬: 내려앉아 쉴 수 있음 ----------
-  for (let t = 0; t < 900 && islets.length < 30; t++) { const a = rnd() * 6.283, d = 135 + rnd() * 430, x = Math.cos(a) * d, z = Math.sin(a) * d; if (edge(x, z) > -26 || islets.some(q => Math.hypot(q.x - x, q.z - z) < 46) || ANNEX.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 22)) continue; islets.push({x, z, r: 3.5 + rnd() * 5.5, y: 6 + rnd() * 46, a: rnd() * 6.3}); }
+  for (let t = 0; t < 900 && islets.length < 30; t++) { const a = rnd() * 6.283, d = 135 + rnd() * 430, x = Math.cos(a) * d, z = Math.sin(a) * d; if (edge(x, z) > -26 || islets.some(q => Math.hypot(q.x - x, q.z - z) < 46) || ANNEX.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 22) || lobes.some(q => Math.hypot(q.x - x, q.z - z) < 62)) continue; islets.push({x, z, r: 3.5 + rnd() * 5.5, y: 6 + rnd() * 46, a: rnd() * 6.3}); }
   {
     const g = new THREE.SphereGeometry(1, 40, 26), p = g.attributes.position, T = [];
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = ridge(x * 1.4 + 9, y * 1.8 + z * 1.2 + 9, 4); if (y > 0) { const f = 1 + 0.10 * Math.sin(Math.atan2(z, x) * 5); p.setXYZ(i, x * 1.12 * f, y * 0.12 - 0.12, z * 1.12 * f); } else { const f = 1 + 0.10 * Math.sin(Math.atan2(z, x) * 5) * (1 + y); p.setXYZ(i, x * f * (1.12 + (n - 0.5) * 0.4 * -y), y * (1.0 + n * 0.8) - 0.12, z * f * (1.12 + (n - 0.5) * 0.4 * -y)); } T.push(y > -0.02 ? 0 : 0.10 - y * 0.6); }
@@ -333,10 +363,10 @@ export function buildFlora(scene, solids, islets) {
 // ---------- 배달하면 자라는 큰 나무: 섬마다 그 섬의 나무 ----------
 export const TREE_NAME = ['눈꽃 전나무', '벚나무', '단풍나무', '바오밥나무', '대추야자', '반얀나무', '은행나무'];
 export const TINT = ['#a9c8ff', '#ff9dbd', '#ff7a45', '#d8b04a', '#ff9d6b', '#5fcf7a', '#ffcf33']; // 섬 색
-export function sprout(tg, tc, cg, kind, cc, o) { // u.value 0→1에 따라 자라는 나무: [줄기, 잎]
-  const u = {value: 0}; if (!tg.attributes.aS) sproutWood(tg); sproutLeaf(cg, kind === 'frond' ? 24 : 4, kind === 'frond');
-  const bark = env(new THREE.MeshStandardMaterial({color: tc, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 5}), 'stdgrow', q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\n' + growHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + growBody(true)); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNew;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vec3(1.0,0.56,0.22)*vNew*0.30;'); }, true);
-  const t = new THREE.Mesh(tg, bark), c = new THREE.Mesh(cg, leafMat(kind, cc, {...o, grow: u})); t.customDepthMaterial = growDepth(u, true); c.customDepthMaterial = growDepth(u, false, leafTex[kind]);
+export function sprout(tg, tc, cg, kind, cc, o, ready) { // u.value 0→1에 따라 자라는 나무: [줄기, 잎]. ready: 줄기의 aS가 이미 0~1로 맞춰져 있음
+  const u = {value: 0}; if (!ready) sproutWood(tg); sproutLeaf(cg, kind === 'frond' ? 24 : 4, kind === 'frond');
+  const bark = env(new THREE.MeshStandardMaterial({color: tc, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 5}), 'stdgrow', q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\n' + growHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + growBody(true)); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNew;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vec3(1.0,0.62,0.28)*vNew*0.42;'); }, true);
+  const t = new THREE.Mesh(tg, bark), c = new THREE.Mesh(cg, leafMat(kind, cc, {...o, grow: u})); t.customDepthMaterial = growDepth(u, true); c.customDepthMaterial = growDepth(u, false, leafTex[kind], kind === 'frond');
   for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; } // SOUL: 자라는 동안에도 제 색
   return {u, meshes: [t, c]};
 }
@@ -344,20 +374,23 @@ export function buildGiants(scene) {
   const round = (y, w, h) => [[0, y, 0, w * 1.05, h], [w * 0.95, y - w * 0.42, w * 0.3, w * 0.76, h], [-w * 0.9, y - w * 0.40, w * 0.45, w * 0.78, h], [w * 0.1, y - w * 0.52, -w * 0.98, w * 0.78, h], [w * 0.45, y + w * 0.42, -w * 0.4, w * 0.66, h], [-w * 0.5, y + w * 0.46, w * 0.1, w * 0.66, h], [w * 0.3, y - w * 0.56, w * 0.98, w * 0.68, h]];
   const palmAt = [[0, 0, 13, 0.1], [3.2, 1.4, 10.5, 2.1], [-2.8, 1.8, 9.4, 4]];
   const MAKE = [
-    () => [new THREE.CylinderGeometry(0.25, 1.05, 27, 12).translate(0, 12.5, 0), '#5a4638', crownGeo(firBalls(24, 7.2, 15).map(b => [b[0], b[1] + 4.6, b[2], b[3], b[4]]), 12, 2.9), 'needle', '#4d8078', {snow: 0.9, glow: 0.10}],
-    () => [trunkGeo(12, 1.05, 1.45), '#6a4a45', crownGeo([...round(16, 5.6, 0.72), [7.4, 12.4, 3.2, 3, 0.6], [-7, 12.8, -3, 3.1, 0.6]], 84, 3.0), 'blossom', '#ffa9c4', {glow: 0.26}],
-    () => [trunkGeo(12.5, 1.05, 1.1), '#5e4335', crownGeo(round(16.4, 5.4, 0.9), 88, 2.9), 'maple', '#f0521f', {glow: 0.24}],
-    () => [baobabTrunk(15, 3.0), '#b58a6e', baobabCrown(15, 74, 3.0), 'broad', '#a3a840', {glow: 0.16}],
-    () => [mergeGeometries(palmAt.map(([x, z, h, a]) => sproutWood(palmTrunk(h, 0.5).rotateY(a).translate(x, 0, z), x, z))), '#a77f5b', mergeGeometries(palmAt.map(([x, z, h, a]) => frondGeo(17, 7.2, 2.3, 0.85, 0.85, [h * 0.05, h, h * 0.05], 0).rotateY(a).translate(x, 0, z))), 'frond', '#83b04a', {glow: 0.14}],
-    () => [banyanTrunk(13, 1.35), '#5a4a3a', crownGeo([...round(16.5, 6.2, 0.62), [8.6, 13.6, -2, 3.4, 0.6], [-8.4, 13.8, 2.4, 3.4, 0.6]], 88, 3.4), 'broad', '#3f9a3c', {glow: 0.18}],
-    () => [trunkGeo(16, 1.1, 0.8), '#75604c', crownGeo([[0, 11.5, 0, 5.6], [3, 14.8, 1, 4.4], [-2.8, 15.2, -1, 4.4], [0.4, 18.6, 0.6, 4.2], [-0.4, 14.5, -3.2, 4], [0, 22.4, 0, 2.9], [0.6, 13.2, 3.6, 3.8]], 88, 2.8), 'ginkgo', '#ffc91a', {glow: 0.26}],
+    () => [firTrunk(26, 1.3), '#5a4638', crownGeo(firBalls(24, 7.2, 15).map(b => [b[0], b[1] + 4.6, b[2], b[3], b[4]]), 30, 2.1), 'needle', '#4d8078', {snow: 0.9, glow: 0.10}],
+    () => [bigTrunk(12, 1.05, 1.45), '#6a4a45', crownGeo([...round(16, 5.6, 0.72), [7.4, 12.4, 3.2, 3, 0.6], [-7, 12.8, -3, 3.1, 0.6]], 210, 2.0), 'blossom', '#ffa9c4', {glow: 0.26}],
+    () => [bigTrunk(12.5, 1.05, 1.15), '#5e4335', crownGeo(round(16.4, 5.4, 0.9), 220, 2.0), 'maple', '#f0521f', {glow: 0.24}],
+    () => [baobabTrunk(15, 3.0), '#b58a6e', baobabCrown(15, 150, 2.3), 'broad', '#a3a840', {glow: 0.16}],
+    () => [mergeGeometries(palmAt.map(([x, z, h, a]) => sproutWood(palmTrunk(h, 0.5), new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, z)))), '#a77f5b', mergeGeometries(palmAt.map(([x, z, h, a]) => frondGeo(17, 7.2, 2.3, 0.85, 0.85, [h * 0.05, h, h * 0.05], 0).rotateY(a).translate(x, 0, z))), 'frond', '#83b04a', {glow: 0.14}],
+    () => [mergeGeometries([bigTrunk(13, 1.35, 1.12, 0.9), hangRoots(13, 1.35)]), '#5a4a3a', crownGeo([...round(16.5, 6.2, 0.62), [8.6, 13.6, -2, 3.4, 0.6], [-8.4, 13.8, 2.4, 3.4, 0.6]], 220, 2.3), 'broad', '#3f9a3c', {glow: 0.18}],
+    () => [bigTrunk(16, 1.1, 0.8, 1.15), '#75604c', crownGeo([[0, 11.5, 0, 5.6], [3, 14.8, 1, 4.4], [-2.8, 15.2, -1, 4.4], [0.4, 18.6, 0.6, 4.2], [-0.4, 14.5, -3.2, 4], [0, 22.4, 0, 2.9], [0.6, 13.2, 3.6, 3.8]], 220, 1.95), 'ginkgo', '#ffc91a', {glow: 0.26}],
   ];
-  return MAKE.map((f, i) => {
-    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), g = new THREE.Group(), {u, meshes} = sprout(tg, tc, cg, kind, cc, o); g.position.set(s.x, H(s.x, s.z), s.z); g.visible = false; g.add(...meshes); scene.add(g);
+  // 광장으로 뻗어 나와 땅 위로 드러난 뿌리. 받는 분이 서 있는 우체국 쪽은 비워 둠
+  const roots = (i, k, r) => { const s = isles[i], y0 = H(s.x, s.z), parts = []; for (let n = 0; n < 11; n++) { const a = spots[i].home + 0.5 + n / 10 * (Math.PI * 2 - 1.0), L = 5.2 + (n * 7 % 5) * 0.75, w = 0.5 + (n % 3) * 0.3; parts.push(tube(Array.from({length: 8}, (_, j) => { const t = j / 7, d = r * 0.5 + (L - r * 0.5) * t, b = a + Math.sin(t * 5 + n) * 0.13 * w, x = Math.cos(b) * d, z = Math.sin(b) * d; return V(x / k, (H(s.x + x, s.z + z) - y0 + (j ? 0.12 + 0.16 * Math.sin(t * 9 + n * 2) * (1 - t) - 0.42 * t ** 4 : r * 0.55)) / k, z / k); }), 0.42 / k * (0.8 + w * 0.4), 0.09 / k, 22, 0, 8, 0)); } return sproutWood(mergeGeometries(parts)); };
+  const list = MAKE.map((f, i) => {
+    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), k = [1.55, 1.72, 1.72, 1.36, 1.5, 1.66, 1.5][i], g = new THREE.Group(), {u, meshes} = sprout(tg, tc, cg, kind, cc, o, i === 4); g.position.set(s.x, H(s.x, s.z), s.z); g.scale.setScalar(k); g.visible = false; const foot = new THREE.Mesh(roots(i, k, i === 3 ? 4 : i === 4 ? 1.2 : 2.2), meshes[0].material); foot.castShadow = foot.receiveShadow = true; foot.frustumCulled = false; g.add(...meshes, foot); scene.add(g);
     // 가지에 걸린 작은 등불
     const P = [], n = i === 4 ? 26 : 46; for (let k = 0; k < n; k++) { const q = Math.floor(rnd() * cg.attributes.position.count); P.push(new THREE.SphereGeometry(0.17, 8, 6).translate(cg.attributes.position.getX(q) * 1.02, cg.attributes.position.getY(q) - 0.7, cg.attributes.position.getZ(q) * 1.02)); }
     const bulbs = new THREE.Mesh(mergeGeometries(P), new THREE.MeshBasicMaterial({color: '#ffd9a0'})); g.add(bulbs);
-    const l = new THREE.PointLight(TINT[i], 0, 40, 1.4); l.position.y = 8; g.add(l);
-    cg.computeBoundingBox(); return {g, l, bulbs, u, top: cg.boundingBox.max.y, size: 0}; // size 0→1: 자란 정도
+    cg.computeBoundingBox(); return {g, bulbs, u, top: cg.boundingBox.max.y * k, size: 0}; // size 0→1: 자란 정도
   });
+  // 큰 나무 아래의 빛은 하나만 두고 가까운 나무로 옮겨 다님. 빛의 개수가 바뀌면 모든 재질을 다시 컴파일하느라 화면이 멈추므로, 숨긴 그룹 안에 두지 않음
+  list.light = new THREE.PointLight('#ffffff', 0, 52, 1.4); scene.add(list.light); return list;
 }

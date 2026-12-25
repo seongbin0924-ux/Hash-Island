@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {U, H, env, canvasTex, isles, spots, ridge, fbm, rnd} from './world-map.js';
 import {sprout, trunkGeo, crownGeo, TINT} from './world-flora.js';
 import {houseAt, mats, box, cyl, ball} from './world-build.js';
+import {addRoof} from './world-roof.js';
 
 const {smoothstep, clamp, lerp} = THREE.MathUtils, PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const back = t => { const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; }; // 살짝 넘쳤다가 제자리로
@@ -42,7 +43,7 @@ export function buildAnnex(scene, under, solids, q) {
   const buds = put(90, open), flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.075, 0).translate(0, 0.27, 0), env(new THREE.MeshLambertMaterial({color: '#ffffff'}), 'b0'), buds.length); buds.forEach((_, n) => flowers.setColorAt(n, col.set(['#ff9dbd', '#fff4ea', '#ffd36e'][n % 3])));
   const plant = (mesh, list, k) => { list.forEach(([x, h, z, b, s], n) => mesh.setMatrixAt(n, M.compose(V(x, y + h, z), Q.setFromEuler(E.set(0, b, 0)), V(s * k, s * k, s * k)))); mesh.instanceMatrix.needsUpdate = true; }; for (const m of [grass, flowers]) { m.frustumCulled = false; root.add(m); }
   // 집 두 채: 다리를 건너온 사람을 보고 있음. u는 다리에서 멀어지는 방향, v는 옆
-  const at = (u, v) => ({x: q.x + c * u - d * v, z: q.z + d * u + c * v}), houses = [-1, 1].map((s, k) => { const p = at(2.5, s * 7), ry = Math.atan2(-c * 0.9 + d * s * 0.55, -d * 0.9 - c * s * 0.55), g = houseAt(i, k + 1, new THREE.Matrix4()); g.position.set(p.x, y - 0.1, p.z); g.rotation.y = ry; root.add(g); const o = {x: p.x, z: p.z, r: -9, y, h: 7}; solids.push(o); return {g, o, x: p.x, z: p.z, ry, u: [Math.sin(ry), Math.cos(ry)]}; });
+  const at = (u, v) => ({x: q.x + c * u - d * v, z: q.z + d * u + c * v}), houses = [-1, 1].map((s, k) => { const p = at(2.5, s * 7), ry = Math.atan2(-c * 0.9 + d * s * 0.55, -d * 0.9 - c * s * 0.55), g = houseAt(i, k + 1, new THREE.Matrix4()); g.position.set(p.x, y - 0.1, p.z); g.rotation.y = ry; root.add(g); const o = {x: p.x, z: p.z, r: -9, y, h: 7, roof: addRoof('house', i, k + 1, p.x, y - 0.1, p.z, ry, () => annex.up >= 1)}; solids.push(o); return {g, o, x: p.x, z: p.z, ry, u: [Math.sin(ry), Math.cos(ry)]}; });
   const tree = sprout(trunkGeo(5.4, 0.42, 1.3), '#6a4a45', crownGeo([[0, 7.2, 0, 2.3, 0.8], [2.0, 6.2, 0.6, 1.8, 0.75], [-1.9, 6.4, 0.7, 1.8, 0.75], [0.3, 6.1, -2.0, 1.8, 0.75], [0.2, 6.0, 2.1, 1.7, 0.75]], 60, 1.9), 'blossom', '#ffb4cc', {glow: 0.24}), TP = at(9.8, 0), wood = new THREE.Group(); wood.position.set(TP.x, y - 0.1, TP.z); wood.add(...tree.meshes); root.add(wood); const treeO = {x: TP.x, z: TP.z, r: -9, y, h: 7}; solids.push(treeO);
   // 다리
   const bridge = new THREE.Group(), N = Math.round(L / 0.56), yB = y - 0.02, sag = t => lerp(yA, yB, t) - Math.sin(t * PI) * 1.15, on = t => V(q.at.x + c * L * t, sag(t), q.at.z + d * L * t); scene.add(bridge); bridge.visible = false;

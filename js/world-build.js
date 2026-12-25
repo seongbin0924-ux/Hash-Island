@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {B, HUB, U, H, isles, spots, angle, env, canvasTex, rnd} from './world-map.js';
 import {TINT, tube} from './world-flora.js';
 import {PHOTO, GRAIN, rub} from './world-photo.js';
+import {addRoof} from './world-roof.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 
@@ -35,17 +36,17 @@ mats.pane = env(new THREE.MeshStandardMaterial({color: '#dff3ee', roughness: 0.0
 
 // ---------- 도형 모으기 ----------
 const bins = Array.from({length: 8}, () => ({})), M4 = new THREE.Matrix4(), E = new THREE.Euler(); let here = 0;
-function add(g, key, frame, x = 0, y = 0, z = 0, r = [0, 0, 0], uv = 0) { // uv: 질감 한 칸 크기(m). 0이면 도형의 원래 uv
+export function add(g, key, frame, x = 0, y = 0, z = 0, r = [0, 0, 0], uv = 0) { // uv: 질감 한 칸 크기(m). 0이면 도형의 원래 uv
   g = g.index ? g.toNonIndexed() : g.clone();
   if (uv) { const n = g.attributes.normal, p = g.attributes.position, t = g.attributes.uv; for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); if (ay > ax && ay > az) t.setXY(i, p.getX(i) / uv, p.getZ(i) / uv); else if (ax > az) t.setXY(i, p.getZ(i) / uv, p.getY(i) / uv); else t.setXY(i, p.getX(i) / uv, p.getY(i) / uv); } }
-  g.applyMatrix4(M4.makeRotationFromEuler(E.set(...r)).setPosition(x, y, z)).applyMatrix4(frame);
+  g.applyMatrix4(M4.makeRotationFromEuler(E.set(r[0], r[1], r[2], r[3] ?? 'XYZ')).setPosition(x, y, z)).applyMatrix4(frame);
   for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
   (bins[here][key] ??= []).push(g);
 }
 export const box = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), cyl = (a, b, h, n = 16) => new THREE.CylinderGeometry(a, b, h, n), ball = (r, n = 12) => new THREE.SphereGeometry(r, n, n * 0.7 | 0), cone = (r, h, n = 16) => new THREE.ConeGeometry(r, h, n);
-const slab = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+export const slab = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const frameAt = (x, z, ry, y = H(x, z)) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
-const inner = (f, x, y, z, ry = 0) => f.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
+export const inner = (f, x, y, z, ry = 0) => f.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
 const ID = new THREE.Matrix4(), spin = [];
 
 // ---------- 집에 두루 쓰는 부품 ----------
@@ -55,15 +56,15 @@ function win(f, x, y, z, ry, {w = 0.84, h = 0.94, frame = 'dark', bloom = true, 
   if (bloom) { add(box(w + 0.32, 0.26, 0.34), 'wood', q, 0, -h / 2 - 0.27, 0.2, undefined, 1.2); for (let i = 0; i < 5; i++) { add(ball(0.13, 7), 'leaf', q, -0.44 + i * 0.22, -h / 2 - 0.08, 0.22 + (i % 2) * 0.06); add(ball(0.085, 7), 'tint' + ((i * 3 + (x > 0 ? 1 : 0)) % B), q, -0.42 + i * 0.21, -h / 2 + 0.04, 0.28); } }
 }
 function door(f, z, y = 0.55, skin = 'wood', frame = 'dark') { add(box(1.25, 2.15, 0.16, 0.08), frame, f, 0, y + 1.05, z + 0.03, undefined, 1.4); add(box(1.02, 1.95, 0.2, 0.08), skin, f, 0, y + 1.0, z + 0.05, undefined, 1.2); add(ball(0.06, 8), 'brass', f, 0.36, y + 1.0, z + 0.19); }
-const steps = (f, z, y = 0.62, w = 1.9, m = 'stone') => { for (let i = 0; i < 3; i++) add(box(w + i * 0.25, 0.2, 0.5), m, f, 0, y - 0.1 - i * 0.2, z + 0.25 + i * 0.42, undefined, 1.8); };
-function lantern(f, x, z, tint) { add(cyl(0.05, 0.08, 2.6, 8), 'metal', f, x, 1.3, z); add(box(0.6, 0.06, 0.06), 'metal', f, x + 0.25, 2.55, z); add(box(0.26, 0.36, 0.26, 0.05), 'lamp', f, x + 0.48, 2.3, z); add(cone(0.25, 0.18, 4), tint ?? 'metal', f, x + 0.48, 2.56, z, [0, PI / 4, 0]); }
-function gable(f, roof, w, d, y, pitch, over = 0.65, thick = 0.2) { // 박공지붕
+export const steps = (f, z, y = 0.62, w = 1.9, m = 'stone') => { for (let i = 0; i < 3; i++) add(box(w + i * 0.25, 0.2, 0.5), m, f, 0, y - 0.1 - i * 0.2, z + 0.25 + i * 0.42, undefined, 1.8); };
+export function lantern(f, x, z, tint) { add(cyl(0.05, 0.08, 2.6, 8), 'metal', f, x, 1.3, z); add(box(0.6, 0.06, 0.06), 'metal', f, x + 0.25, 2.55, z); add(box(0.26, 0.36, 0.26, 0.05), 'lamp', f, x + 0.48, 2.3, z); add(cone(0.25, 0.18, 4), tint ?? 'metal', f, x + 0.48, 2.56, z, [0, PI / 4, 0]); }
+export function gable(f, roof, w, d, y, pitch, over = 0.65, thick = 0.2) { // 박공지붕
   const run = w / 2 + over, len = Math.hypot(run, pitch + 0.35), an = Math.atan2(pitch + 0.35, run);
   for (const s of [-1, 1]) { add(box(len, thick, d + over * 2, 0.06), roof, f, s * run / 2, y + (pitch - 0.35) / 2 + 0.12, 0, [0, 0, -s * an], 2.2); for (const z of [-1, 1]) add(box(len, thick + 0.08, 0.16), 'dark', f, s * run / 2, y + (pitch - 0.35) / 2 + 0.1, z * (d / 2 + over - 0.03), [0, 0, -s * an], 1.5); }
 }
-const wedge = (f, m, w, d, y, pitch) => add(new THREE.ExtrudeGeometry(new THREE.Shape([[-w / 2, 0], [w / 2, 0], [0, pitch]].map(p => new THREE.Vector2(...p))), {depth: d, bevelEnabled: false}), m, f, 0, y, -d / 2, undefined, 3);
+export const wedge = (f, m, w, d, y, pitch) => add(new THREE.ExtrudeGeometry(new THREE.Shape([[-w / 2, 0], [w / 2, 0], [0, pitch]].map(p => new THREE.Vector2(...p))), {depth: d, bevelEnabled: false}), m, f, 0, y, -d / 2, undefined, 3);
 function chimney(f, x, y, z) { add(box(0.7, 2.2, 0.7, 0.05), 'stone', f, x, y, z, undefined, 2); add(box(0.86, 0.18, 0.86), 'stone', f, x, y + 1.15, z, undefined, 2); }
-function thatch(f, m, r, y, h, n = 26) { // 겹겹이 덮은 둥근 이엉지붕
+export function thatch(f, m, r, y, h, n = 26) { // 겹겹이 덮은 둥근 이엉지붕
   for (let i = 0; i < 4; i++) { const t = i / 4, g = cone(r * (1 - t) + 0.12, h * (1 - t) * 0.72 + 0.4, n, 1), p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) p.setY(k, p.getY(k) - 0.10 * Math.abs(Math.sin(k * 2.7))); g.computeVertexNormals(); add(g, m, f, 0, y + h * t * 0.86 + (h * (1 - t) * 0.72 + 0.4) / 2, 0); }
 }
 function curved(L, D, rise, lift) { // 처마 끝이 들린 기와지붕 한 채 (용마루가 x 방향)
@@ -71,7 +72,7 @@ function curved(L, D, rise, lift) { // 처마 끝이 들린 기와지붕 한 채
   for (const s of [-1, 1]) for (const under of [0, 1]) { const at = P.length / 3; for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const u = i / X * 2 - 1, v = j / Z, e = Math.abs(u) ** 3; P.push(u * (L / 2 + v * v * 0.35 * Math.abs(u)), rise * (1 - v) ** 1.45 + lift * e * v * v + lift * 0.45 * e * (1 - v) - under * 0.24, s * v * D / 2 * (1 + e * 0.05)); T.push(u * L / 2.6, v * D / 5.0); if (i < X && j < Z) { const q = at + j * (X + 1) + i; (s > 0) !== !!under ? I.push(q, q + X + 1, q + 1, q + 1, q + X + 1, q + X + 2) : I.push(q, q + 1, q + X + 1, q + 1, q + X + 2, q + X + 1); } } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
-function giwa(f, w, d, y, {rise = 1.7, lift = 0.55, over = 1.15} = {}) { // 한옥 지붕: 기와면, 용마루, 처마 서까래, 박공벽
+export function giwa(f, w, d, y, {rise = 1.7, lift = 0.55, over = 1.15} = {}) { // 한옥 지붕: 기와면, 용마루, 처마 서까래, 박공벽
   const L = w + over * 1.5, D = d + over * 2.2; add(curved(L, D, rise, lift), 'giwa', f, 0, y, 0);
   const top = []; for (let i = 0; i <= 8; i++) { const u = i / 4 - 1; top.push(V(u * L / 2, rise + 0.12 + lift * 0.45 * Math.abs(u) ** 3, 0)); } add(tube(top, 0.2, 0.2, 14, 0, 7), 'ink', f, 0, y, 0); for (const s of [-1, 1]) { add(box(0.24, 0.5, 0.34), 'ink', f, s * L / 2, y + rise + lift * 0.45 + 0.2, 0); const n = Math.round(L / 0.55); for (let i = 1; i < n; i++) add(cyl(0.06, 0.06, 0.9, 6).rotateX(PI / 2 + s * 0.12), 'dan', f, -L / 2 + i * L / n, y - 0.13 + lift * Math.abs(i / n * 2 - 1) ** 3 * 0.8, s * (D / 2 - 0.42)); }
   wedge(inner(f, 0, 0, 0, PI / 2), 'wall', d * 0.98, w * 0.94, y - 0.1, rise * 0.86);
@@ -178,21 +179,7 @@ const YARD = [ // 마당 꾸밈: 섬 느낌을 더하는 소품
   f => { for (let k = 0; k < 7; k++) add(ball(0.42, 16).scale(1, 1.15, 1), 'ink', f, (k % 4) * 0.85 - 1.2, 0.46, k > 3 ? 0.8 : 0); for (let k = 0; k < 7; k++) add(cyl(0.3, 0.3, 0.1, 14), 'ink', f, (k % 4) * 0.85 - 1.2, 0.95, k > 3 ? 0.8 : 0); },
 ];
 
-// 이웃이 늘 때 생기는 꾸밈 건물. 원점이 가운데이고 +z가 마을 쪽
-const TREAT = {
-  fountain: (f, i) => { // 분수: 물은 world-grow.js가 얹음
-    add(cyl(8.6, 8.9, 0.4, 56), i === 4 ? 'adobe2' : 'stone', f, 0, -0.05, 0, undefined, 3.2); add(new THREE.TorusGeometry(3.3, 0.34, 12, 56).rotateX(PI / 2).scale(1, 1.5, 1), 'marble', f, 0, 0.42, 0); add(cyl(3.2, 3.2, 0.3, 48), 'marble', f, 0, 0.2, 0); add(new THREE.LatheGeometry([[0.72, 0.2], [0.42, 0.6], [0.3, 1.2], [0.42, 1.65], [1.5, 1.95], [1.62, 2.15], [1.45, 2.08], [0.3, 1.9], [0.2, 2.5], [0.26, 2.75], [0.78, 2.95], [0.84, 3.08], [0.7, 3.02], [0, 2.95]].map(p => new THREE.Vector2(...p)), 40), 'marble', f);
-    for (let k = 0; k < 4; k++) { const q = inner(f, 0, 0, 0, k * PI / 2 + PI / 4); add(box(2.2, 0.13, 0.62), 'wood', q, 0, 0.62, 6.6, undefined, 1.2); add(box(2.2, 0.5, 0.1), 'wood', q, 0, 1.08, 6.94, [0.14, 0, 0], 1.2); for (const s of [-1, 1]) add(slab(0.12, 0.6, 0.56), 'metal', q, s * 0.9, 0.36, 6.62); }
-    for (let k = 0; k < 4; k++) { const a = k * PI / 2; lantern(inner(f, Math.sin(a) * 7.9, 0, Math.cos(a) * 7.9, a), 0, 0, 'tint' + i); }
-  },
-  pavilion: (f, i) => { // 음악 정자: 여덟 기둥과 둥근 지붕
-    add(cyl(8.6, 8.9, 0.4, 56), 'stone', f, 0, -0.05, 0, undefined, 3.2); add(cyl(3.9, 4.1, 0.7, 40), 'stone', f, 0, 0.35, 0, undefined, 2.4); add(cyl(3.7, 3.7, 0.12, 40), 'wood', f, 0, 0.74, 0, undefined, 1.6); for (let k = 0; k < 8; k++) { const a = k * PI / 4 + PI / 8; add(cyl(0.13, 0.17, 3.4, 14), 'marble', f, Math.sin(a) * 3.3, 2.45, Math.cos(a) * 3.3); add(box(0.4, 0.2, 0.4), 'marble', f, Math.sin(a) * 3.3, 4.2, Math.cos(a) * 3.3); if (k !== 7 && k !== 3) for (let m = 1; m < 7; m++) { const b = a + m * PI / 28; add(cyl(0.035, 0.035, 0.75, 6), 'white', f, Math.sin(b) * 3.28, 1.18, Math.cos(b) * 3.28); } }
-    add(new THREE.TorusGeometry(3.35, 0.15, 10, 48).rotateX(PI / 2), 'marble', f, 0, 4.4, 0); add(new THREE.LatheGeometry([[4.15, 4.35], [4.1, 4.55], [3.2, 5.3], [2.0, 6.1], [0.9, 6.7], [0.5, 7.2], [0.12, 7.7], [0, 7.75]].map(p => new THREE.Vector2(...p)), 40), 'roof' + i, f); add(ball(0.2), 'brass', f, 0, 7.95, 0); add(ball(0.24), 'lamp', f, 0, 3.7, 0); steps(f, 3.8, 0.75, 1.8);
-    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; lantern(inner(f, Math.sin(a) * 7.7, 0, Math.cos(a) * 7.7, a), 0, 0, 'tint' + i); add(cyl(0.55, 0.4, 0.6, 18), 'mud', f, Math.sin(a + 0.5) * 6.6, 0.45, Math.cos(a + 0.5) * 6.6); }
-  },
-};
-export const treatAt = (i, kind) => houseAt(i, 0, new THREE.Matrix4(), TREAT[kind]);
-export function houseAt(i, k, frame, make) { // 집 한 채만 따로 (부속 섬에 짓는 집)
+export function houseAt(i, k, frame, make) { // 집 한 채만 따로(부속 섬에 짓는 집). make를 주면 그 꾸밈 건물(world-theme.js)
   const was = here, own = bins[8] = {}; here = 8; make ? make(frame, i) : HOUSE[i](frame, k); here = was; bins.length = 8; const g = new THREE.Group();
   for (const [key, list] of Object.entries(own)) { const m = new THREE.Mesh(mergeGeometries(list), mats[key]); m.castShadow = key !== 'pane'; m.receiveShadow = true; g.add(m); } return g;
 }
@@ -202,8 +189,8 @@ export function buildVillages(scene, solids) {
     here = i; const s = isles[i], y = H(s.x, s.z), a0 = spots[i].home + PI; // a0: 우체국 반대쪽. 우체국 쪽은 트여 있음
     add(cyl(8.6, 9, 0.5, 48), i === 4 || i === 3 ? 'adobe2' : 'stone', ID, s.x, y - 0.12, s.z, undefined, 3.2); add(new THREE.TorusGeometry(i === 3 ? 4.2 : 2.6, 0.32, 8, 40).rotateX(PI / 2), 'curb', ID, s.x, y + 0.2, s.z);
     const ring = (da, r) => { const b = a0 + da, x = s.x + Math.cos(b) * r, z = s.z + Math.sin(b) * r; return [x, z, Math.atan2(s.x - x, s.z - z)]; }; // 앞문이 광장을 봄
-    [[-1.32, 16.5], [-0.62, 17.5], [0.66, 17.5], [1.36, 16.5], [2.08, 18.5]].forEach(([da, r], k) => { const [x, z, ry] = ring(da, r); HOUSE[i](frameAt(x, z, ry), k); put(x, z, 3.2); });
-    { const [x, z, ry] = ring(0.02, 21), g = new THREE.Group(); g.position.set(x, H(x, z), z); g.rotation.y = ry; scene.add(g); LANDMARK[i](frameAt(x, z, ry), g); put(x, z, 3.5, 14); }
+    [[-1.32, 16.5], [-0.62, 17.5], [0.66, 17.5], [1.36, 16.5], [2.08, 18.5]].forEach(([da, r], k) => { const [x, z, ry] = ring(da, r); HOUSE[i](frameAt(x, z, ry), k); put(x, z, 3.2); solids[solids.length - 1].roof = addRoof('house', i, k, x, H(x, z), z, ry); });
+    { const [x, z, ry] = ring(0.02, 21), g = new THREE.Group(); g.position.set(x, H(x, z), z); g.rotation.y = ry; scene.add(g); LANDMARK[i](frameAt(x, z, ry), g); put(x, z, 3.5, 14); solids[solids.length - 1].roof = addRoof('mark', i, 0, x, H(x, z), z, ry); }
     for (const da of [-0.35, 0.35, -1.15, 1.15, -1.95, 1.95]) { const [x, z, ry] = ring(da, 9.7); lantern(frameAt(x, z, ry), 0, 0, 'tint' + i); }
     { const [x, z, ry] = ring(-2.2, 14.5); YARD[i](frameAt(x, z, ry)); put(x, z, 1.3, 2); } { const [x, z, ry] = ring(-1.0, 12); YARD[i](frameAt(x, z, ry + 0.6)); put(x, z, 1.2, 2); }
     // 편지함
@@ -216,7 +203,7 @@ export function buildVillages(scene, solids) {
   // ---------- 하늘 우체국 ----------
   here = HUB; const h = isles[HUB], y = H(0, 0);
   add(cyl(10, 10.6, 0.6, 64), 'marble', ID, 0, y - 0.12, 0, undefined, 4); add(new THREE.TorusGeometry(8.6, 0.12, 6, 64).rotateX(PI / 2), 'brass', ID, 0, y + 0.2, 0);
-  const P = frameAt(-3, -21, 0, H(-3, -21)); put(-3, -21, 7.6, 20); put(-9.5, -20, 4.5, 20); put(4, -20, 4.5, 20);
+  const P = frameAt(-3, -21, 0, H(-3, -21)); put(-3, -21, 7.6, 20); put(-9.5, -20, 4.5, 20); put(4, -20, 4.5, 20); { const r = addRoof('post', 0, 0, -3, H(-3, -21), -21, 0); for (const o of solids.slice(-3)) o.roof = r; }
   add(box(16, 1.2, 10, 0.1), 'marble', P, 0, 0.2, 0, undefined, 4); for (let k = 0; k < 4; k++) add(box(9 + k * 0.6, 0.22, 0.7), 'marble', P, 0, 0.68 - k * 0.2, 5.2 + k * 0.5, undefined, 3); add(box(13.6, 6, 7.6, 0.08), 'wall', P, 0, 3.8, -0.4, undefined, 4);
   for (let k = 0; k < 6; k++) { const x = -6 + k * 2.4; add(cyl(0.32, 0.38, 5.4, 20), 'marble', P, x, 3.5, 4.3); add(box(0.95, 0.3, 0.95), 'marble', P, x, 0.95, 4.3); add(box(0.95, 0.34, 0.95), 'marble', P, x, 6.3, 4.3); }
   add(box(14.6, 0.7, 10, 0.08), 'marble', P, 0, 6.9, 0.2, undefined, 4); const front = inner(P, 0, 0, 0.2); wedge(front, 'wall', 13.8, 9.2, 7.2, 3); gable(front, 'roof7', 13.8, 9.2, 7.2, 3, 0.7, 0.3);

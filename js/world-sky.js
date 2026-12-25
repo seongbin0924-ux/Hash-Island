@@ -71,7 +71,9 @@ void main(){
 }`;
 const SEA = `
 float bil(float x){ return sin(min(1.0,abs(x*2.0-1.0)*1.55)*1.5708); }
-float seaH(vec2 p, float lod){ vec2 q = p+vec2(uT*1.6,uT*0.7); float a = bil(textureLod(uN,q/1700.0,lod).r), b = bil(textureLod(uN,q/760.0+0.3,lod).g), c = textureLod(uN,q/330.0+0.7,lod).g; return a*24.0+b*24.0+c*20.0; }`;
+float seaH(vec2 p, float lod){ vec2 q = p+vec2(uT*1.6,uT*0.7); float a = bil(textureLod(uN,q/1700.0,lod).r), b = bil(textureLod(uN,q/760.0+0.3,lod).g), c = textureLod(uN,q/330.0+0.7,lod).g; return a*24.0+b*24.0+c*20.0; }
+// 그물 꼭짓점용 높이. 그물은 카메라를 따라 움직이므로, 꼭짓점 간격(gap)보다 잔 굴곡을 지우지 않으면 움직일 때마다 구름이 떨린다
+float seaV(vec2 p, float gap){ vec2 q = p+vec2(uT*1.6,uT*0.7); float g = log2(gap*256.0*2.5), a = bil(textureLod(uN,q/1700.0,max(g-log2(1700.0),2.0)).r), b = bil(textureLod(uN,q/760.0+0.3,max(g-log2(760.0),2.0)).g), c = textureLod(uN,q/330.0+0.7,max(g-log2(330.0),2.0)).g; return a*24.0+b*24.0+c*20.0; }`;
 
 const puffTex = () => canvasTex(256, (g, n) => { // 몽글몽글한 구름 한 덩이: 위는 밝고 아래는 그늘
   const blob = (x, y, r, a, l) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${l},${l},${l},${a})`); q.addColorStop(0.6, `rgba(${l},${l},${l},${a * 0.6})`); q.addColorStop(1, `rgba(${l},${l},${l},0)`); g.fillStyle = q; g.fillRect(0, 0, n, n); };
@@ -84,11 +86,11 @@ export function buildSky(scene) {
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.0); gl_Position = p.xyww; }', fragmentShader: COMMON + DOME}))); dome.renderOrder = -10;
 
   // 구름바다: 카메라를 따라다니는 둥근 그물. 멀리는 하늘과 섞임
-  const g = new THREE.BufferGeometry(), P = [], I = [], rings = 110, segs = 160;
+  const g = new THREE.BufferGeometry(), P = [], I = [], rings = 150, segs = 288;
   for (let i = 0; i <= rings; i++) { const r = 6 + 3600 * (i / rings) ** 2.6; for (let j = 0; j < segs; j++) { const a = j / segs * Math.PI * 2; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (i < rings) { const q = i * segs + j, n = i * segs + (j + 1) % segs; I.push(q, n, q + segs, n, n + segs, q + segs); } } }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
   const sea = add(new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, side: THREE.DoubleSide,
-    vertexShader: COMMON + SEA + `varying vec3 w; void main(){ w = position+vec3(cameraPosition.x,0.0,cameraPosition.z); w.y = ${CLOUD}.0-34.0+seaH(w.xz,min(length(position.xz)/260.0,5.0)); gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`,
+    vertexShader: COMMON + SEA + `varying vec3 w; void main(){ float r = length(position.xz), gap = max(r*0.0218,3600.0*2.6/150.0*pow(r/3600.0,0.615)); w = position+vec3(cameraPosition.x,0.0,cameraPosition.z)+modelMatrix[3].xyz; w.y = ${CLOUD}.0-34.0+seaV(w.xz,gap); gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`,
     fragmentShader: COMMON + SEA + `varying vec3 w;
       float fine(vec2 p){ vec2 q = p+vec2(uT*1.6,uT*0.7); return seaH(p,0.0)+bil(texture2D(uN,q/260.0).g)*7.0+bil(texture2D(uN,q/210.0+0.4).a)*2.6; }
       void main(){
@@ -108,12 +110,12 @@ export function buildSky(scene) {
   const q = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 0.62)); q.instanceCount = list.length;
   q.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(list.flat()), 4));
   const puffs = add(new THREE.Mesh(q, new THREE.ShaderMaterial({uniforms: {...U, uPuff: {value: puffTex()}}, transparent: true, depthWrite: false,
-    vertexShader: COMMON + `attribute vec4 aP; varying vec2 v; varying float k,a; varying vec3 r;
-      void main(){ v = uv; k = fract(aP.w*7.31); vec3 c = aP.xyz+vec3(sin(uT*0.02+k*6.3)*14.0,sin(uT*0.05+k*9.0)*2.0,cos(uT*0.017+k*4.0)*14.0); vec4 p = viewMatrix*vec4(c,1.0); float d = -p.z; a = smoothstep(14.0,80.0,d); p.xy += position.xy*aP.w*vec2(k>0.5?1.0:-1.0,1.0); r = c-cameraPosition; gl_Position = projectionMatrix*p; }`,
-    fragmentShader: COMMON + `uniform sampler2D uPuff; varying vec2 v; varying float k,a; varying vec3 r;
+    vertexShader: COMMON + SEA + `attribute vec4 aP; varying vec2 v; varying float k,a,soft; varying vec3 r;
+      void main(){ v = uv; k = fract(aP.w*7.31); vec3 c = aP.xyz+vec3(sin(uT*0.02+k*6.3)*14.0,sin(uT*0.05+k*9.0)*2.0,cos(uT*0.017+k*4.0)*14.0); vec4 p = viewMatrix*vec4(c,1.0); float d = -p.z; a = smoothstep(14.0,80.0,d); p.xy += position.xy*aP.w*vec2(k>0.5?1.0:-1.0,1.0); r = c-cameraPosition; vec3 rt = vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x), up = vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y), q = c+(rt*position.x+up*position.y)*aP.w; soft = (q.y-(${CLOUD}.0-34.0+seaV(q.xz,14.0)))/18.0; gl_Position = projectionMatrix*p; }`,
+    fragmentShader: COMMON + `uniform sampler2D uPuff; varying vec2 v; varying float k,a,soft; varying vec3 r;
       void main(){ vec4 t = texture2D(uPuff,v); float dist = length(r); vec3 d = r/dist; float s = pow(max(dot(d,uSun),0.0),5.0);
         vec3 c = mix(mix(uMid,uZen,0.25)*0.86,uSunC*0.52+uHor*0.52,smoothstep(0.52,0.92,t.r)) + uSunC*s*0.30*(1.0-t.a*0.5);
-        c = mix(c,airCol(d),airAmt(dist)*0.85); gl_FragColor = vec4(c,smoothstep(0.05,0.95,t.a)*a*0.86*smoothstep(0.02,0.30,v.y)); }`}))); puffs.renderOrder = 3;
+        c = mix(c,airCol(d),airAmt(dist)*0.85); gl_FragColor = vec4(c,smoothstep(0.05,0.95,t.a)*a*0.86*smoothstep(0.02,0.30,v.y)*smoothstep(0.0,1.0,soft)); }`}))); puffs.renderOrder = 3;
 
   // 날리는 것들: 섬마다 눈·꽃잎·단풍잎·홀씨·모래·반딧불·은행잎·편지 조각
   const cnt = 620, fg = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1)); fg.instanceCount = cnt;
