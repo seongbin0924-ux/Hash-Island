@@ -101,6 +101,7 @@ Quadratic probing b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10�
 - `index.html`: 화면·게임 흐름. `<script type="module">`로 `js/hashing.js`를 불러온다.
 - `js/hashing.js`: 해싱 로직(code, bits, hk, probe, lhAddr, put, split). UI 코드 없음.
 - `play3d.html` + `js/play3d.js`: 3D 시제품(1일차). 로컬 서버로 열고 http://localhost:8000/play3d.html
+- `bloom.html` + `js/bloom.js`: "생기의 길" 시제품(2026-12-25, 승재 요청). 스토리 대신, 너구리를 직접 움직여 덤불을 헤치고 씨앗(키)을 마을(버킷)에 심으면 둘레가 살아나는 것이 재미 요소. 선형 탐사 예제(b=7, 키 1,4,5,8,15,10) 한 판. 정답은 `probe()`로만 구함. http://localhost:8000/bloom.html
 - `tests/hashing.test.js`: 위 "검증용 정답" 테스트. `tests/index.html`은 브라우저 실행용 페이지.
 - ES 모듈이라 index.html을 더블클릭(file://)으로 열면 동작하지 않는다. 로컬에서는 저장소 폴더에서 서버를 띄워 연다:
   `python -m http.server 8000` → 게임 http://localhost:8000/ , 테스트 http://localhost:8000/tests/
