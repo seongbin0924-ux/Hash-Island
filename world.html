@@ -3,51 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>너구리 해시섬: 오픈월드 (시제품)</title>
-<meta name="claude:search" content="배달부 너구리가 되어 넓은 3D 섬을 돌아다니는 힐링 오픈월드 게임 시제품입니다. 바람에 흔들리는 풀밭과 숲, 설산, 호수를 여행하며 씨앗을 마을에 심습니다. 씨앗 번호를 7로 나눈 나머지로 마을을 찾고, 이미 찬 마을이면 다음 마을로 가는 해싱(선형 탐사) 학습 게임입니다. 심으면 마을에 큰 나무가 자라고 하루가 노을로 흘러갑니다.">
+<title>너구리 하늘 우체부</title>
+<meta name="claude:search" content="먼저 떠난 이에게 쓴 편지를 하늘 섬으로 배달하는 3D 힐링 오픈월드 게임입니다. 너구리 우체부가 종이 날개로 벚꽃, 단풍, 바오밥, 사막, 밀림, 은행나무, 눈꽃 섬을 날아다니며 못 다한 말을 전합니다. 편지 번호를 7로 나눈 나머지로 섬을 찾고, 편지함이 차 있으면 다음 섬으로 가는 해싱(선형 탐사)을 배웁니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
 <style>
+:root{--ink:#2b2036;--panel:rgba(48,34,62,.66);--cream:#fff4e6;--peach:#ffc08a;--soft:#e9d6e6}
 *{box-sizing:border-box}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#20332f;color:#fff;font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#3a2b4c;color:var(--cream);font:16px/1.55 "Gowun Dodum",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;word-break:keep-all}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:3px solid #ffd87a;outline-offset:3px}
-b,h1,h2,#ask,#seed,#queue i,#compass span{font-family:"Gowun Batang",serif;font-weight:700}
-#loading{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#20332f;transition:opacity .9s}#loading.gone{opacity:0;pointer-events:none}
-#loading h1{margin:0;font-size:clamp(34px,6vw,56px);line-height:1.1}#loading p{margin:0;color:#cfdcd2}
+button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:3px solid #ffe2b0;outline-offset:3px}
+h1,h2,b,.serif,#compass span{font-family:"Gowun Batang",serif;font-weight:700}p{margin:0}
+.main{min-height:46px;padding:0 22px;border-radius:23px;background:var(--peach);color:#3d2530;font-weight:700}.alt{min-height:46px;padding:0 20px;border-radius:23px;background:rgba(255,255,255,.17)}
+#title{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:12px;padding:clamp(24px,7vw,96px);padding-bottom:max(clamp(32px,9vh,96px),env(safe-area-inset-bottom));transition:opacity 1.2s,background 1.6s;background:linear-gradient(0deg,rgba(43,28,58,.72),rgba(43,28,58,.08) 62%)}
+#title.wait{background:#3a2b4c}#title.gone{opacity:0;pointer-events:none}
+#title h1{margin:0;font-size:clamp(38px,7vw,76px);line-height:1.12;letter-spacing:-.02em;text-shadow:0 2px 24px rgba(50,20,60,.45)}#title p{font-size:clamp(16px,2vw,19px);max-width:30em;color:#fbe7e6}
+#title .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}#title .main{min-height:54px;border-radius:27px;padding:0 32px;font-size:18px}#title .alt{min-height:54px;border-radius:27px}
+#caption{position:fixed;left:0;right:0;bottom:17vh;text-align:center;font-family:"Gowun Batang",serif;font-weight:700;font-size:clamp(18px,2.4vw,26px);padding:0 24px;text-shadow:0 1px 3px rgba(50,20,60,.75),0 0 16px rgba(50,20,60,.85);opacity:0;transition:opacity .9s;pointer-events:none}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.tag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap;text-shadow:0 1px 6px rgba(10,25,20,.75);font-size:16px;line-height:1.25}
-.tag em{font-style:normal;color:#22302b;text-shadow:none;border-radius:8px;padding:0 7px;margin-left:6px;font-weight:700}.tag small{display:block;font-size:13px;opacity:.9}
-#compass{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(460px,52vw);height:36px;border-radius:18px;background:rgba(18,32,28,.5);transition:opacity .5s;overflow:hidden;pointer-events:none}
-#compass span{position:absolute;left:50%;top:3px;font-size:20px;line-height:26px;text-align:center}
-#compass u{display:block;height:4px;border-radius:2px;margin-top:-1px}#compass .goal{top:11px;width:14px;height:14px;border-radius:50%;background:#ffd05e;box-shadow:0 0 10px #ffd05e}
-#mute{position:fixed;right:16px;top:max(14px,env(safe-area-inset-top));min-height:44px;padding:0 14px;border-radius:14px;background:rgba(18,32,28,.5);font-size:14px}
-#dock{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);display:flex;gap:16px;align-items:center;padding:12px 24px 12px 14px;border-radius:20px;background:rgba(18,32,28,.62);pointer-events:none}
-#dock.in{animation:in .5s}@keyframes in{from{opacity:0;transform:translate(-50%,10px)}}
-#seed{flex:none;width:58px;height:58px;border-radius:15px;display:grid;place-items:center;font-size:27px;background:#ffd05e;color:#3b2a10}
-#dock p{margin:0}#ask{font-size:20px;line-height:1.35}#sub{color:#e3ebe4;font-size:15px}#sub.no{color:#ffc2ae}
-#queue{display:flex;gap:6px;margin-top:4px;align-items:center;font-size:13px;color:#cfdcd2}#queue i{font-style:normal;opacity:.55}#queue i.on{opacity:1;color:#ffd05e}#queue i.ok{opacity:1;color:#a5e6ae}
-.steps{margin-left:8px}
-#end{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,calc(100% - 32px));padding:20px 26px;border-radius:22px;background:rgba(18,32,28,.74)}
-#end h2{margin:0 0 6px;font-size:28px;line-height:1.2}#end p{margin:0}#end button{min-height:46px;margin:14px 8px 0 0;padding:0 22px;border-radius:14px;background:#ffd05e;color:#3b2a10;font-weight:700}#end .alt{background:rgba(255,255,255,.18);color:#fff}
-#jump{display:none;position:fixed;right:22px;bottom:calc(150px + env(safe-area-inset-bottom));width:76px;height:76px;border-radius:50%;background:rgba(18,32,28,.5);touch-action:none}.touch #jump{display:block}
-#stick{display:none;position:fixed;width:104px;height:104px;margin:-52px;border-radius:50%;background:rgba(255,255,255,.16);pointer-events:none}#stick i{position:absolute;inset:29px;border-radius:50%;background:rgba(255,255,255,.7)}
-@media(max-width:600px){#dock{width:calc(100% - 24px);padding:10px 14px 10px 10px;gap:12px}#seed{width:50px;height:50px;font-size:23px}#ask{font-size:17px}#sub{font-size:14px}#compass{left:14px;transform:none;width:calc(100% - 130px)}#mute{right:12px;padding:0 10px}}
-@media(prefers-reduced-motion:reduce){#dock.in{animation:none}}
+.tag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap;text-shadow:0 1px 7px rgba(50,25,60,.85);font-size:16px;line-height:1.25}.tag em{font-style:normal;color:#33213a;text-shadow:none;border-radius:8px;padding:0 7px;margin-left:6px;font-weight:700}.tag small{display:block;font-size:13px;opacity:.92}
+#bubble{position:fixed;left:0;top:0;max-width:min(300px,72vw);padding:9px 14px 10px;border-radius:16px;background:rgba(255,250,243,.95);color:#40303f;font-size:15px;line-height:1.45;opacity:0;transition:opacity .25s;pointer-events:none}#bubble b{display:block;font-size:13px;color:#a3566b}
+#compass{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(460px,48vw);height:36px;border-radius:18px;background:var(--panel);transition:opacity .5s;overflow:hidden;pointer-events:none}
+#compass span{position:absolute;left:50%;top:3px;font-size:19px;line-height:26px;text-align:center}#compass u{display:block;height:4px;border-radius:2px;margin-top:-1px}#compass .goal{top:11px;width:14px;height:14px;border-radius:50%;background:#ffd98e;box-shadow:0 0 12px #ffd98e}
+#top{position:fixed;right:16px;top:max(14px,env(safe-area-inset-top));display:flex;gap:8px}#top button{min-height:44px;padding:0 14px;border-radius:22px;background:var(--panel);font-size:14px}
+#words{position:fixed;left:16px;top:max(14px,env(safe-area-inset-top));min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:22px;background:var(--panel);font-size:14px}#words b{margin-left:6px;color:#ffe2a8}
+#toast{position:fixed;left:50%;top:86px;transform:translate(-50%,-8px);width:max-content;max-width:calc(100% - 40px);padding:14px 26px;border-radius:18px;background:rgba(255,248,238,.94);color:#4b3344;font-family:"Nanum Pen Script","Gowun Batang",cursive;font-size:27px;line-height:1.25;text-align:center;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none}#toast.on{opacity:1;transform:translate(-50%,0)}#toast small{display:block;font:13px/1.4 "Gowun Dodum",sans-serif;color:#8a6a7d}
+#dock,#talk{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 32px);border-radius:24px;background:var(--panel)}
+#dock{width:max-content;display:flex;gap:16px;align-items:center;padding:12px 14px 12px 14px;pointer-events:none}#dock.in{animation:in .5s}@keyframes in{from{opacity:0;transform:translate(-50%,10px)}}
+#num{flex:none;width:66px;height:46px;border-radius:7px;display:grid;place-items:center;font:700 24px "Gowun Batang",serif;color:#50343f;background:linear-gradient(#fffaf0,#fff1dd) padding-box,repeating-linear-gradient(120deg,#d9665c 0 7px,#fff 7px 12px,#6b93c9 12px 19px,#fff 19px 24px) border-box;border:4px solid transparent}
+#ask{font-size:19px;line-height:1.35}#sub{color:var(--soft);font-size:15px}#go{pointer-events:auto;flex:none;margin-left:6px}
+#talk{width:min(660px,calc(100% - 32px));padding:18px 24px 16px;cursor:pointer;min-height:122px}#talk b{color:#ffcfa6;font-size:16px}#talk p{font-family:"Gowun Batang",serif;font-size:20px;line-height:1.6;min-height:32px}#talk p.act{color:#e9d3ea;font-size:18px}#talk i{float:right;font-style:normal;font-size:14px;color:var(--soft)}
+#letter{position:fixed;inset:0;display:grid;place-items:center;padding:20px;cursor:pointer;animation:fade .8s}@keyframes fade{from{opacity:0}}
+#letter article{width:min(560px,100%);max-height:calc(100% - 20px);overflow:auto;padding:34px 40px 26px;border-radius:4px;color:#4a3632;background:repeating-linear-gradient(transparent 0 37px,rgba(150,110,120,.2) 37px 38px) 0 52px,linear-gradient(160deg,#fffaf0,#fbeedd);box-shadow:0 24px 70px rgba(50,20,60,.42);font-size:19px;line-height:38px;font-family:"Gowun Batang",serif}
+#letter .kid{font-family:"Nanum Pen Script","Gowun Batang",cursive;font-size:28px}#letter .old{background:repeating-linear-gradient(transparent 0 37px,rgba(130,90,60,.22) 37px 38px) 0 52px,linear-gradient(160deg,#f6e6c8,#ecd5ae)}
+#letter p{opacity:0;transition:opacity 1.1s}#letter p.on{opacity:1}#letter header{display:flex;justify-content:space-between;font-size:.8em;color:#97707a;line-height:38px}#letter footer{text-align:right;font:14px/30px "Gowun Dodum",sans-serif;color:#97707a}
+#map{position:fixed;inset:0;display:grid;place-items:center;background:rgba(52,35,70,.7);padding:14px;animation:fade .4s;overflow:auto}
+#map>div{width:min(620px,100%);text-align:center}#map h2{margin:0;font-size:clamp(21px,3.4vw,29px);line-height:1.3}#map .msg{min-height:50px;font-size:16px;color:#fbe9ec;display:grid;place-items:center}
+#ring{position:relative;width:min(100%,58vh,520px);aspect-ratio:1;margin:2px auto 8px}#ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#ring button{position:absolute;width:24.5%;transform:translate(-50%,-50%);padding:0;background:none;line-height:1.2;transition:transform .25s}#ring button:not(:disabled):hover{transform:translate(-50%,-50%) scale(1.07)}#ring button:disabled{cursor:default;color:inherit}
+#ring .disc{display:grid;place-items:center;width:56%;aspect-ratio:1;margin:0 auto 4px;border-radius:50%;font:700 clamp(18px,4.4vw,27px) "Gowun Batang",serif;color:#33213a;box-shadow:inset 0 -6px 0 rgba(60,20,60,.14)}
+#ring small{display:block;font-size:13px;text-shadow:0 1px 5px rgba(50,25,60,.9)}#ring .slot{display:inline-block;margin-top:3px;min-width:46px;padding:1px 8px;border-radius:6px;font-size:13px;border:1.5px dashed rgba(255,255,255,.55)}#ring .full .slot{border:1.5px solid #fff4e6;background:#fff4e6;color:#50343f;font-weight:700}
+#ring .no{animation:no .4s}@keyframes no{25%{margin-left:-7px}75%{margin-left:7px}}#ring .hit .disc{outline:4px solid #fff4e6;outline-offset:3px}
+#ring .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42%}#ring .mid .n{margin:0 auto 6px}#fly{position:absolute;width:52px;height:36px;margin:-18px 0 0 -26px;transition:left .75s cubic-bezier(.5,0,.4,1),top .75s cubic-bezier(.5,0,.4,1);z-index:2;pointer-events:none}
+.env{border-radius:6px;display:grid;place-items:center;font:700 19px "Gowun Batang",serif;color:#50343f;background:linear-gradient(#fffaf0,#fff1dd) padding-box,repeating-linear-gradient(120deg,#d9665c 0 6px,#fff 6px 10px,#6b93c9 10px 16px,#fff 16px 20px) border-box;border:4px solid transparent}#ring .mid .n{width:84px;height:56px;font-size:28px}
+#end{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(660px,calc(100% - 32px));max-height:80%;overflow:auto;padding:22px 28px;border-radius:26px;background:var(--panel);animation:fade 1.6s}#end h2{margin:0 0 8px;font-size:27px;line-height:1.3}#end p+p{margin-top:8px;color:var(--soft);font-size:15px}#end .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.touch-b{display:none;position:fixed;right:20px;width:76px;height:76px;border-radius:50%;background:var(--panel);touch-action:none}.touch .touch-b{display:block}#jump{bottom:calc(172px + env(safe-area-inset-bottom))}#land{bottom:calc(258px + env(safe-area-inset-bottom));width:60px;height:60px;right:28px;font-size:14px}
+#stick{display:none;position:fixed;width:104px;height:104px;margin:-52px;border-radius:50%;background:rgba(255,255,255,.18);pointer-events:none}#stick i{position:absolute;inset:29px;border-radius:50%;background:rgba(255,255,255,.75)}
+.busy #compass,.busy #words,.busy #top,.busy #dock,.busy .touch-b,.busy #tags,.busy #bubble{opacity:0!important;pointer-events:none}
+@media(min-width:900px){#letter{justify-items:end;padding-right:max(6vw,20px)}#letter article{width:min(540px,46vw)}}
+@media(max-width:640px){#dock{width:calc(100% - 24px);flex-wrap:wrap;gap:8px 12px;padding:12px}#dock>div:nth-child(2){flex:1;min-width:0}#num{width:54px;height:40px;font-size:20px}#ask{font-size:17px}#sub{font-size:14px}#go{width:100%;margin:0}#compass{top:calc(66px + env(safe-area-inset-top));width:calc(100% - 28px)}#words,#top{top:max(12px,env(safe-area-inset-top))}#top{right:12px}#words{left:12px}#toast{top:118px;font-size:23px}#letter article{padding:26px 24px 20px;font-size:17px}#letter .kid{font-size:25px}#talk p{font-size:18px}#ring small{font-size:12px}}
+@media(prefers-reduced-motion:reduce){#dock.in,#letter,#map,#end{animation:none}#fly{transition-duration:.2s}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
-<body>
-<canvas id="c" aria-label="너구리가 돌아다니는 넓은 섬"></canvas>
-<div id="tags"></div><div id="compass" aria-hidden="true"></div>
-<button id="mute">소리 끄기</button>
-<section id="dock"><div id="seed" aria-label="씨앗 번호"></div><div><p id="ask"></p><p id="sub" aria-live="polite"></p><div id="queue-row" style="display:flex"><div id="queue"></div><span class="steps" style="font-size:13px;color:#cfdcd2;margin-top:4px">들른 마을 <b id="steps">0</b></span></div></div></section>
-<section id="end" hidden><h2>섬에 큰 나무 여섯 그루가 자랐어요</h2><p id="result"></p><button id="stay">섬 더 돌아다니기</button><button id="again" class="alt">처음부터 다시</button></section>
-<button id="jump">뛰기</button><div id="stick"><i></i></div>
-<div id="loading"><h1>너구리 해시섬</h1><p id="loadmsg">풀과 나무를 심는 중이에요</p></div>
+<body class="busy">
+<canvas id="c" aria-label="너구리 우체부가 날아다니는 하늘 섬들"></canvas>
+<div id="tags"></div><div id="bubble"></div><div id="compass" aria-hidden="true"></div>
+<div id="words">못 다한 말 <b id="count">0 / 24</b></div>
+<div id="top"><button id="mapb">지도</button><button id="mute">소리 끄기</button></div>
+<div id="toast" aria-live="polite"></div><div id="caption" aria-live="polite"></div>
+<section id="dock"><div id="num" aria-label="편지 번호"></div><div><p id="ask" class="serif"></p><p id="sub" aria-live="polite"></p></div><button id="go" class="main" hidden></button></section>
+<button id="jump" class="touch-b">날기</button><button id="land" class="touch-b">내리기</button><div id="stick"><i></i></div>
+<section id="talk" hidden><b id="who"></b><p id="line" aria-live="polite"></p><i>눌러서 계속</i></section>
+<section id="letter" hidden></section>
+<section id="map" hidden><div><h2 id="mapq"></h2><p class="msg" id="mapm" aria-live="polite"></p><div id="ring"></div><button id="mapgo" class="main"></button></div></section>
+<section id="end" hidden><h2 id="endh"></h2><p id="result"></p><p id="lesson"></p><div class="row"><button id="stay" class="main">섬 더 돌아다니기</button><button id="again" class="alt">처음부터 다시</button></div></section>
+<div id="title" class="wait"><h1>너구리 하늘 우체부</h1><p id="loadmsg">구름 위에 섬을 띄우는 중이에요</p><div class="row" id="starts" hidden><button id="start" class="main">배달 시작하기</button><button id="resume" class="alt" hidden></button></div></div>
 <script>
 function __fail(){if(!window.__ready)document.getElementById('loadmsg').textContent=location.protocol==='file:'?'저장소 폴더에서 python -m http.server 8000 을 실행한 뒤 localhost:8000/world.html 로 열어 주세요.':'3D 화면을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'}
-if(location.protocol==='file:')__fail();setTimeout(__fail,40000);
+if(location.protocol==='file:')__fail();setTimeout(__fail,60000);
 </script>
 <script type="module" src="js/world.js" onerror="__fail()"></script>
 </body>
