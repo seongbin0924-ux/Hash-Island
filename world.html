@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>너구리 해시섬: 오픈월드 (시제품)</title>
+<meta name="claude:search" content="배달부 너구리가 되어 넓은 3D 섬을 돌아다니는 힐링 오픈월드 게임 시제품입니다. 바람에 흔들리는 풀밭과 숲, 설산, 호수를 여행하며 씨앗을 마을에 심습니다. 씨앗 번호를 7로 나눈 나머지로 마을을 찾고, 이미 찬 마을이면 다음 마을로 가는 해싱(선형 탐사) 학습 게임입니다. 심으면 마을에 큰 나무가 자라고 하루가 노을로 흘러갑니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#20332f;color:#fff;font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:3px solid #ffd87a;outline-offset:3px}
+b,h1,h2,#ask,#seed,#queue i,#compass span{font-family:"Gowun Batang",serif;font-weight:700}
+#loading{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#20332f;transition:opacity .9s}#loading.gone{opacity:0;pointer-events:none}
+#loading h1{margin:0;font-size:clamp(34px,6vw,56px);line-height:1.1}#loading p{margin:0;color:#cfdcd2}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap;text-shadow:0 1px 6px rgba(10,25,20,.75);font-size:16px;line-height:1.25}
+.tag em{font-style:normal;color:#22302b;text-shadow:none;border-radius:8px;padding:0 7px;margin-left:6px;font-weight:700}.tag small{display:block;font-size:13px;opacity:.9}
+#compass{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(460px,52vw);height:36px;border-radius:18px;background:rgba(18,32,28,.5);transition:opacity .5s;overflow:hidden;pointer-events:none}
+#compass span{position:absolute;left:50%;top:3px;font-size:20px;line-height:26px;text-align:center}
+#compass u{display:block;height:4px;border-radius:2px;margin-top:-1px}#compass .goal{top:11px;width:14px;height:14px;border-radius:50%;background:#ffd05e;box-shadow:0 0 10px #ffd05e}
+#mute{position:fixed;right:16px;top:max(14px,env(safe-area-inset-top));min-height:44px;padding:0 14px;border-radius:14px;background:rgba(18,32,28,.5);font-size:14px}
+#dock{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);display:flex;gap:16px;align-items:center;padding:12px 24px 12px 14px;border-radius:20px;background:rgba(18,32,28,.62);pointer-events:none}
+#dock.in{animation:in .5s}@keyframes in{from{opacity:0;transform:translate(-50%,10px)}}
+#seed{flex:none;width:58px;height:58px;border-radius:15px;display:grid;place-items:center;font-size:27px;background:#ffd05e;color:#3b2a10}
+#dock p{margin:0}#ask{font-size:20px;line-height:1.35}#sub{color:#e3ebe4;font-size:15px}#sub.no{color:#ffc2ae}
+#queue{display:flex;gap:6px;margin-top:4px;align-items:center;font-size:13px;color:#cfdcd2}#queue i{font-style:normal;opacity:.55}#queue i.on{opacity:1;color:#ffd05e}#queue i.ok{opacity:1;color:#a5e6ae}
+.steps{margin-left:8px}
+#end{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,calc(100% - 32px));padding:20px 26px;border-radius:22px;background:rgba(18,32,28,.74)}
+#end h2{margin:0 0 6px;font-size:28px;line-height:1.2}#end p{margin:0}#end button{min-height:46px;margin:14px 8px 0 0;padding:0 22px;border-radius:14px;background:#ffd05e;color:#3b2a10;font-weight:700}#end .alt{background:rgba(255,255,255,.18);color:#fff}
+#jump{display:none;position:fixed;right:22px;bottom:calc(150px + env(safe-area-inset-bottom));width:76px;height:76px;border-radius:50%;background:rgba(18,32,28,.5);touch-action:none}.touch #jump{display:block}
+#stick{display:none;position:fixed;width:104px;height:104px;margin:-52px;border-radius:50%;background:rgba(255,255,255,.16);pointer-events:none}#stick i{position:absolute;inset:29px;border-radius:50%;background:rgba(255,255,255,.7)}
+@media(max-width:600px){#dock{width:calc(100% - 24px);padding:10px 14px 10px 10px;gap:12px}#seed{width:50px;height:50px;font-size:23px}#ask{font-size:17px}#sub{font-size:14px}#compass{left:14px;transform:none;width:calc(100% - 130px)}#mute{right:12px;padding:0 10px}}
+@media(prefers-reduced-motion:reduce){#dock.in{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="너구리가 돌아다니는 넓은 섬"></canvas>
+<div id="tags"></div><div id="compass" aria-hidden="true"></div>
+<button id="mute">소리 끄기</button>
+<section id="dock"><div id="seed" aria-label="씨앗 번호"></div><div><p id="ask"></p><p id="sub" aria-live="polite"></p><div id="queue-row" style="display:flex"><div id="queue"></div><span class="steps" style="font-size:13px;color:#cfdcd2;margin-top:4px">들른 마을 <b id="steps">0</b></span></div></div></section>
+<section id="end" hidden><h2>섬에 큰 나무 여섯 그루가 자랐어요</h2><p id="result"></p><button id="stay">섬 더 돌아다니기</button><button id="again" class="alt">처음부터 다시</button></section>
+<button id="jump">뛰기</button><div id="stick"><i></i></div>
+<div id="loading"><h1>너구리 해시섬</h1><p id="loadmsg">풀과 나무를 심는 중이에요</p></div>
+<script>
+function __fail(){if(!window.__ready)document.getElementById('loadmsg').textContent=location.protocol==='file:'?'저장소 폴더에서 python -m http.server 8000 을 실행한 뒤 localhost:8000/world.html 로 열어 주세요.':'3D 화면을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'}
+if(location.protocol==='file:')__fail();setTimeout(__fail,40000);
+</script>
+<script type="module" src="js/world.js" onerror="__fail()"></script>
+</body>
+</html>
