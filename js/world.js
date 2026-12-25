@@ -219,15 +219,23 @@ function setup(n = 0, got = []) { // n통까지 배달한 상태로 시작
   giants.forEach((g, i) => { g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
   hour = Math.min(n, 7); show = shot = acting = ride = auto = null; U.uPulse.value.w = 0; pos.set(0, floorAt(0, 7), 7); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; flying = false; grounded = true; cargo.visible = beam.visible = trail.visible = lamps.m.visible = false; mail.x = 1.9; mail.z = 1.2; mail.t = 1; mail.from = null; mailLetter.visible = true; calmDown(); revive(); for (const q of ['#map', '#talk', '#letter', '#end']) $(q).hidden = true; caption(''); hud();
 }
+// 시작 장면 넘기기: 화면을 누르거나 Space를 누르면 다음 줄로, 건너뛰기 버튼이나 Esc는 우체국장 이야기까지 한꺼번에
+let ready = null, hurry = false;
+const opening = f => { ready = f; hurry = false; document.activeElement?.blur(); const b = $('#skip'); b.hidden = !f; b.textContent = MOBILE ? '건너뛰기' : '건너뛰기 (Esc)'; };
+function skip() { const f = ready; if (!f) return; opening(null); G.run++; mapRun++; tweens.length = 0; next = null; $('#talk').hidden = true; caption(''); if (G.ch === 1) revive(); intro = 1; f(); moveCamera(0, true); }
+async function narrate(line, s, gap) { let hit = false; caption(line); await Promise.race([wait(s), press().then(() => { hit = hurry = true; })]); next = null; caption(''); await wait(hit ? 0.3 : gap); }
+const landing = s => wait(hurry ? Math.max(s, (1 - intro) * introTime() / 5 + 0.5) : s); // 줄을 빨리 넘겼으면 카메라도 서둘러 내려옴
+$('#skip').onclick = skip;
 async function begin(n, got) {
   audio(); setup(n, got); const run = G.run; $('#title').classList.add('gone'); setTimeout(() => { $('#title').hidden = true; }, 1300); busy(true); G.state = 'intro'; intro = 0;
-  if (!n) for (const [i, l] of INTRO.entries()) { if (i === 0) LIFE.fill(210); if (i === 2) tween(5, t => { for (let k = 0; k < B; k++) LIFE[k] = 210 * (1 - t); LIFE[HUB] = lerp(210, hubLife(0), t); }); caption(l); await wait(4.1); caption(''); await wait(0.9); if (run !== G.run) return; } else await wait(2.5); if (run !== G.run) return;
-  await tween(2.6, () => {}); if (run !== G.run) return; if (!n) { await talk('종이학 우체국장', CHIEF); if (run !== G.run) return; } G.state = 'seek'; busy(false); hud(); say(`${KEYS[G.n]}번 편지가 있어요`, MOBILE ? '왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 날기 버튼을 두 번 누르면 날아요.' : 'WASD로 걷고 마우스로 둘러봐요(클릭하면 커서 숨김, Esc 해제). Space 두 번이면 날고, E로 내려요.', '편지 받기', askMap);
+  const start = () => { opening(null); G.state = 'seek'; busy(false); hud(); say(`${KEYS[G.n]}번 편지가 있어요`, MOBILE ? '왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 날기 버튼을 두 번 누르면 날아요.' : 'WASD로 걷고 마우스로 둘러봐요(클릭하면 커서 숨김, Esc 해제). Space 두 번이면 날고, E로 내려요.', '편지 받기', askMap); }; opening(start);
+  if (!n) for (const [i, l] of INTRO.entries()) { if (i === 0) LIFE.fill(210); if (i === 2) tween(5, t => { for (let k = 0; k < B; k++) LIFE[k] = 210 * (1 - t); LIFE[HUB] = lerp(210, hubLife(0), t); }); await narrate(l, 4.1, 0.9); if (run !== G.run) return; } else await wait(2.5); if (run !== G.run) return;
+  await landing(2.6); if (run !== G.run) return; if (!n) { await talk('종이학 우체국장', CHIEF); if (run !== G.run) return; } start();
 }
 async function begin2(n = 0) { // 둘째 날: 새 이웃 n명까지 입주한 상태로 시작
-  audio(); setup(B, load()?.w ?? []); G.ch = 2; G.n = n; homes.reset(n); hour = Math.min(n, 7); const run = G.run; $('#title').classList.add('gone'); setTimeout(() => { $('#title').hidden = true; }, 1300); busy(true); hud(); G.state = 'intro'; intro = 0;
-  if (!n) for (const l of INTRO2) { caption(l); await wait(3.2); caption(''); await wait(0.7); if (run !== G.run) return; } else await wait(4.5); if (run !== G.run) return;
-  if (!n) { await talk('종이학 우체국장', CHIEF2); if (run !== G.run) return; } homes.next();
+  audio(); setup(B, load()?.w ?? []); G.ch = 2; G.n = n; homes.reset(n); hour = Math.min(n, 7); const run = G.run; $('#title').classList.add('gone'); setTimeout(() => { $('#title').hidden = true; }, 1300); busy(true); hud(); G.state = 'intro'; intro = 0; const start = () => { opening(null); homes.next(); }; opening(start);
+  if (!n) { for (const l of INTRO2) { await narrate(l, 3.2, 0.7); if (run !== G.run) return; } if (hurry) await landing(0); } else await wait(4.5); if (run !== G.run) return;
+  if (!n) { await talk('종이학 우체국장', CHIEF2); if (run !== G.run) return; } start();
 }
 $('#day2').onclick = $('#start2').onclick = () => begin2();
 $('#again').onclick = () => { if (G.ch === 2) { begin2(); return; } try { localStorage.removeItem('hashisland.letters'); } catch { /* 저장이 막힌 곳 */ } begin(0, []); };
@@ -238,7 +246,7 @@ const MOBILE = matchMedia('(pointer: coarse)').matches; if (MOBILE) document.bod
 const keys = new Set(), held = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let yaw = 0, pitch = 0.16, zoom = 7.2, intro = 0, idleLook = 0, stick = null, lookP = null, hop = false, fold = false, shot = null, auto = null;
 // 마우스 시선: 움직이면 돌아가고, 클릭하면 커서를 숨겨 끝없이 돌릴 수 있음. 커서가 보일 때는 화면 가장자리에서 계속 돎
 const LOOK = 0.0023, locked = () => document.pointerLockElement === canvas, grab = () => { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* 잠금을 막은 브라우저 */ } }; let edgeTurn = 0, relock = false;
-canvas.addEventListener('pointerdown', e => { audio(); if (e.pointerType === 'mouse') { if (!document.body.classList.contains('busy') && !locked()) grab(); return; } try { canvas.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && !stick) { stick = {id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0}; $('#stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; } else lookP = {id: e.pointerId, x: e.clientX, y: e.clientY}; });
+canvas.addEventListener('pointerdown', e => { audio(); if (G.state === 'intro') { go(); return; } if (e.pointerType === 'mouse') { if (!document.body.classList.contains('busy') && !locked()) grab(); return; } try { canvas.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && !stick) { stick = {id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0}; $('#stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; } else lookP = {id: e.pointerId, x: e.clientX, y: e.clientY}; });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
     if (document.body.classList.contains('busy')) { edgeTurn = 0; return; } yaw -= clamp(e.movementX, -120, 120) * LOOK; pitch = clamp(pitch + clamp(e.movementY, -120, 120) * LOOK * 0.7, -0.5, 1.15); idleLook = 0;
@@ -251,7 +259,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
 canvas.addEventListener('pointerleave', () => { edgeTurn = 0; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * (1 + e.deltaY * 0.0009), 3.6, 19); }, {passive: false});
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return; const btn = document.activeElement?.tagName === 'BUTTON'; audio();
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'Escape' && ready) { skip(); return; } const btn = document.activeElement?.tagName === 'BUTTON'; audio();
   if (next && ['Space', 'Enter', 'KeyE'].includes(e.code)) { e.preventDefault(); if (!e.repeat) go(); return; }
   if (!$('#map').hidden) { const i = 'Digit0 Digit1 Digit2 Digit3 Digit4 Digit5 Digit6'.split(' ').indexOf(e.code.replace('Numpad', 'Digit')); if (i >= 0) cell(i)?.click(); return; }
   if (e.code === 'KeyF' && !e.repeat && !$('#go').hidden && !document.body.classList.contains('busy')) { $('#go').click(); return; }
@@ -321,11 +329,12 @@ function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, 
 addEventListener('resize', resize);
 const eye = V3(0, 90, 260), look = V3(0, 30, 0), eyeTo = V3(), lookTo = V3();
 function follow(a, b, k, k2 = k) { eye.lerp(a, k); look.lerp(b, k2); }
+const introTime = () => G.ch === 2 ? 9 : G.n ? 5 : 21;
 function moveCamera(dt, snap) {
   const flyFov = flying ? Math.min(12, Math.hypot(vel.x, vel.z) * 0.26) : 0, wide = camera.aspect < 1 ? 66 : 52; fov = lerp(fov, (shot || homes.cine?.tight ? wide - 12 : wide) + flyFov, snap ? 1 : dt * 2.5); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (G.state === 'title') { const a = 0.55 + Math.sin(T * 0.03) * 0.25; eyeTo.set(Math.sin(a) * 300 - 20, 76, Math.cos(a) * 300); lookTo.set(-30, 40, -60); follow(eyeTo, lookTo, 1); }
   else if (G.state === 'intro') { // 섬들을 훑고 너구리에게 내려옴
-    intro = Math.min(1, intro + dt / (G.ch === 2 ? 9 : G.n ? 5 : 21)); const e = intro * intro * (3 - 2 * intro), a = 1.9 * (1 - e), d = lerp(330, zoom, e ** 0.8); lookTo.set(0, lerp(34, pos.y + 1.6, e), lerp(-60, pos.z, e)); eyeTo.set(Math.sin(a) * d, lerp(100, pos.y + 1.6 + Math.sin(0.16) * zoom, e), Math.cos(a) * d + pos.z * e); eyeTo.y = Math.max(eyeTo.y, isleAt(eyeTo.x, eyeTo.z) >= 0 ? H(eyeTo.x, eyeTo.z) + 2 : -99); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 3));
+    intro = Math.min(1, intro + dt * (hurry ? 5 : 1) / introTime()); const e = intro * intro * (3 - 2 * intro), a = 1.9 * (1 - e), d = lerp(330, zoom, e ** 0.8); lookTo.set(0, lerp(34, pos.y + 1.6, e), lerp(-60, pos.z, e)); eyeTo.set(Math.sin(a) * d, lerp(100, pos.y + 1.6 + Math.sin(0.16) * zoom, e), Math.cos(a) * d + pos.z * e); eyeTo.y = Math.max(eyeTo.y, isleAt(eyeTo.x, eyeTo.z) >= 0 ? H(eyeTo.x, eyeTo.z) + 2 : -99); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 3));
   } else if (homes.cine) { homes.cine.f(eyeTo, lookTo, dt); eyeTo.y = Math.max(eyeTo.y, floorAt(eyeTo.x, eyeTo.z) + 0.7); follow(eyeTo, lookTo, snap || homes.cine.cut ? 1 : 1 - Math.exp(-dt * (homes.cine.k ?? 1.9) * speed())); homes.cine.cut = false;
   } else if (shot) { // 편지 장면: 두 사람 옆에서 천천히 다가감
     shot.t += dt; const c = hosts[shot.i], s = spots[shot.i], a = s.home + shot.side * (1.02 - shot.t * 0.006), near = shot.close ?? 0, low = ['dog', 'grandpa'].includes(LETTERS[KEYS[G.n]]?.cast), mx = lerp((c.x + pos.x) / 2, c.x, 0.35 + near * 0.5), mz = lerp((c.z + pos.z) / 2, c.z, 0.35 + near * 0.5), d = Math.max(2.9, 5.2 - near * 1.7 - shot.t * 0.012) * (camera.aspect < 1 ? 1.35 : 1), y = floorAt(c.x, c.z);

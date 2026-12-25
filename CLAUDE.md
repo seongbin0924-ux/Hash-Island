@@ -121,6 +121,7 @@ Chaining b=7, 키 1,4,5,8,15,10,13 → 1번에 1,8,15가 차례로 이어짐. �
     - 파일: `js/world-grow.js`(연출 전체), 땅 모양은 `world-map.js`의 `lobes`·`buildLobe()`(방향은 길·연못·전망대·부속 섬을 피해 자동으로 고름), 건물은 `world-build.js`의 `TREAT`, 장면 순서와 카메라는 `world-homes.js`의 `flourish()`.
   - 그래픽(2026-12-26, 승재 요청 "좀 더 현실적으로"): 흙·바위·모래·눈·나무껍질·나무판·바닥은 CC0 사진 질감(`assets/photo/`, 출처는 그 안의 README). 불러오기는 `js/world-photo.js`, 구석 그늘(AO)과 대화 장면의 배경 흐림은 `js/world-lens.js`. 느린 기기에서는 둘 다 자동으로 꺼진다. 질감을 더할 때도 CC0만 쓴다.
   - 말풍선은 world.js의 `bubble()`. 카메라가 너구리 뒤에 자리 잡았을 때만 뜨고, 5.5m 안에서 떠서 8.5m 밖에서 사라진다(경계에서 깜박임 방지).
+  - 시작 장면 건너뛰기(2026-12-26, 승재 요청): 화면을 누르거나 Space는 다음 줄, 오른쪽 위 버튼이나 Esc는 우체국장 이야기까지 한꺼번에. world.js의 `opening()`·`skip()`.
   - 다음 계획: 셋째 날 linear hashing(부속 섬이 생길 때마다 등대 차례가 된 섬이 둘로 갈라짐), 넷째 날 extendible hashing(우체국의 하늘 문이 2배가 됨).
   - 조작: 마우스를 움직이면 시선이 돈다(클릭하면 커서 숨김, Esc 해제, 대화·지도에서는 커서가 돌아옴). F는 화면 아래 버튼(편지 받기, 바람 타고 가기).
   - 진행은 브라우저 `localStorage`의 `hashisland.letters`에 저장. `window.__world`와 `?manual`은 확인·디버깅용.
