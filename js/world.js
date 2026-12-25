@@ -15,6 +15,7 @@ import {buildFlora, buildGiants, TINT, TREE_NAME} from './world-flora.js';
 import {buildRite, anthem} from './world-bloom.js';
 import {buildVillages} from './world-build.js';
 import {raccoon, person, dog, crane, envelope, flock} from './world-cast.js';
+import {headDown} from './world-face.js';
 import {KEYS, LETTERS, ISLE_NAME, ISLE_LINE, INTRO, FOLK, GREY, CHIEF, UNSAID, ENDING, AFTER, GRANDMA_AFTER} from './world-story.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,18 +57,20 @@ const hostAt = i => { const s = spots[i], a = s.home; return {x: s.x + Math.cos(
 const hosts = []; { const T = Array(B).fill(null); for (const k of KEYS) { const i = probe(T, k, B, 'lin').at, L = LETTERS[k], p = hostAt(i); T[i] = k; hosts[i] = stand(L.cast === 'dog' ? dog() : L.cast === 'grandpa' ? raccoon({fur: '#b0a89f', head: '#bdb5ab', mask: '#5a504b', hat: '#6a5a86', scarf: '#d2574a', bag: false, wings: false}) : person(L.cast), p.x, p.z, p.ry, {name: L.who, say: [L.ask], host: i, key: k}); } }
 FOLK.forEach((two, i) => two.forEach((f, n) => { const s = spots[i], a = n ? s.home - 1.05 : 0, x = n ? s.x + Math.cos(a) * 11.5 : lerp(s.x, s.view.x, 0.9), z = n ? s.z + Math.sin(a) * 11.5 : lerp(s.z, s.view.z, 0.9); stand(person(f.look), x, z, n ? Math.PI / 2 - a : Math.atan2(s.x - x, s.z - z), {...f, isle: i, glad: f.say, grey: [GREY[i][n]]}); }));
 const granny = person('mother'); granny.root.visible = false; scene.add(granny.root); let grannyT = -1;
-const chief = crane(1.5); scene.add(chief.root); const mail = {x: 2.2, y: 0, z: 1.5, from: null, t: 1}; const mailLetter = envelope(chief.root, 0.8); mailLetter.position.set(0, 0.62, 1.25);
+const chief = crane(1.5); scene.add(chief.root); const mail = {x: 2.2, y: 0, z: 1.5, from: null, t: 1}; const mailLetter = envelope(chief.root, 0.58); mailLetter.position.set(0, 0.60, 1.14);
 // 가까이 있는 사람만 그림
 function people(dt, T) {
   for (const c of cast) {
     const d = Math.hypot(c.x - pos.x, c.z - pos.z) , seen = d < 130 || show?.i === c.host && c.host != null; c.m.root.visible = seen; if (!seen) continue; c.d = d;
     const close = d < 7 && Math.abs(pos.y - c.m.root.position.y) < 4, to = close || acting === c ? wrap(Math.atan2(pos.x - c.x, pos.z - c.z) - c.ry) : 0; c.turn += clamp(to - c.turn, -dt * 3, dt * 3); c.m.root.rotation.y = c.ry + c.turn * 0.8; c.m.headG.rotation.y = c.turn * 0.2 + Math.sin(T * 0.5 + c.t) * 0.08;
-    c.m.body.position.y = Math.abs(Math.sin(T * 1.3 + c.t)) * 0.015; c.m.body.scale.y = 1 + Math.sin(T * 2 + c.t) * 0.01; c.m.arms.forEach((a, i) => { a.rotation.x = Math.sin(T * 1.1 + c.t + i * 2) * 0.09 + (acting === c && c.reading ? -1.0 : 0); });
-    if (c.m.tail) c.m.tail.rotation.z = Math.sin(T * (close ? 11 : 4)) * 0.5; const b = (T + c.t) % 4.2 < 0.13 ? 0.12 : 1; for (const e of c.m.lids) e.scale.y = b; if (c.m.halo) c.m.halo.position.y += (Math.sin(T * 1.5 + c.t)) * 0.0004;
+    c.m.body.position.y = Math.abs(Math.sin(T * 1.3 + c.t)) * 0.015; c.m.body.scale.y = 1 + Math.sin(T * 2 + c.t) * 0.01; c.m.arms.forEach((a, i) => { a.rotation.x = Math.sin(T * 1.1 + c.t + i * 2) * 0.09 + (c.reading ? -1.12 : c.m.hold?.[i] ?? 0); if (c.m.paper) a.rotation.z = c.reading ? (i ? -0.32 : 0.32) : a.userData.z; }); if (c.m.paper) { c.m.paper.visible = !!c.reading; for (const g of c.m.items) g.visible = !c.reading; }
+    // 표정: 기다림(시무룩) → 편지를 읽음(눈물) → 대답(눈물 어린 미소) → 살아난 섬(활짝)
+    const mood = c.reading ? 'moved' : (c.host != null ? G.T[c.host] != null : LIFE[c.isle] > 20) ? 'glad' : c.warm ? 'warm' : 'sad', eyes = c.m.face?.set(mood, dt, T) ?? 1; c.m.headG.rotation.x += (headDown(mood) - c.m.headG.rotation.x) * Math.min(1, dt * 3);
+    if (c.m.tail) c.m.tail.rotation.z = Math.sin(T * (close ? 11 : 4)) * (mood === 'sad' && !close ? 0.12 : 0.5); const b = (T + c.t) % 4.2 < 0.13 ? 0.12 : 1; for (const e of c.m.lids) e.scale.y = Math.max(0.001, b * eyes); if (c.m.halo) c.m.halo.position.y += (Math.sin(T * 1.5 + c.t)) * 0.0004;
     if (close && !c.near) { c.near = true; c.line = (c.line + 1) % c.say.length; } if (d > 10) c.near = false;
   }
   if (grannyT >= 0) { // 정우에게 걸어오는 할머니
-    grannyT = Math.min(1, grannyT + dt / 4.5); const h = hosts[6], s = spots[6], e = 1 - (1 - grannyT) ** 2, a = s.home - 0.25, x = lerp(s.x + Math.cos(s.home - 1.6) * 9, s.x + Math.cos(a) * 6.5, e), z = lerp(s.z + Math.sin(s.home - 1.6) * 9, s.z + Math.sin(a) * 6.5, e); granny.root.visible = h.d < 130; granny.root.position.set(x, floorAt(x, z) + Math.abs(Math.sin(grannyT * 24)) * 0.03 * (grannyT < 1), z); granny.root.rotation.y = grannyT < 1 ? Math.atan2(h.x - x, h.z - z) : Math.PI / 2 - s.home - 0.5;
+    grannyT = Math.min(1, grannyT + dt / 4.5); const h = hosts[6], s = spots[6], e = 1 - (1 - grannyT) ** 2, a = s.home - 0.25, x = lerp(s.x + Math.cos(s.home - 1.6) * 9, s.x + Math.cos(a) * 6.5, e), z = lerp(s.z + Math.sin(s.home - 1.6) * 9, s.z + Math.sin(a) * 6.5, e); granny.root.visible = h.d < 130; granny.face.set('warm', dt, T); granny.root.position.set(x, floorAt(x, z) + Math.abs(Math.sin(grannyT * 24)) * 0.03 * (grannyT < 1), z); granny.root.rotation.y = grannyT < 1 ? Math.atan2(h.x - x, h.z - z) : Math.PI / 2 - s.home - 0.5;
   }
 }
 
@@ -178,7 +181,7 @@ async function deliver() {
   const from = pos.clone(), to = V3(c.x + Math.cos(a) * 1.95, 0, c.z + Math.sin(a) * 1.95); to.y = floorAt(to.x, to.z); shot = {i, t: 0, side: 1, close: 0};
   await tween(0.9, t => { const e = t * t * (3 - 2 * t); pos.lerpVectors(from, to, e); vel.set(0, 0, 0); heading = Math.atan2(c.x - pos.x, c.z - pos.z); }); if (run !== G.run) return; grounded = true;
   await talk('너구리', [k === 13 ? '…할아버지? 저, 편지 가져왔어요.' : k === 15 ? '보리야, 누나한테서 편지 왔어!' : `${L.who === '학도병 정우' ? '정우 님' : L.who.replace('민재 형', '형님')}, 세상에서 편지가 왔어요.`]); if (run !== G.run) return;
-  cargo.visible = false; c.reading = true; shot.close = 1; await read(L); if (run !== G.run) return; c.reading = false; shot.close = 0.6;
+  cargo.visible = false; c.reading = true; shot.close = 1; await read(L); if (run !== G.run) return; c.reading = false; c.warm = true; shot.close = 0.6;
   await talk(L.who, L.reply, n => { if (k === 10 && n === 3) grannyT = 0; if (k === 10 && n >= 3) shot.close = 0.1; }); if (run !== G.run) return;
   acting = null; shot = null; G.T[i] = k; G.n++; G.state = 'bloom'; c.say = [AFTER[k]]; c.line = 0; hud(); save(); const h0 = hour, g = giants[i], p = U.uPulse.value; show = {i, t: 0, p: 0, yaw: Math.PI / 2 - a + 0.45}; p.set(s.x, s.z, 0, 0); g.g.visible = true; rite.start(s.x, H(s.x, s.z), s.z, g.top, TINT[i]);
   anthem(ac, bus, tone, SCALE, calm ? 0 : 5.6); caption(`${ISLE_NAME[i]}에 ${TREE_NAME[i]}가 자라요` + (G.n > 1 && !MOBILE ? ' (Space를 누르고 있으면 빨리)' : ''));
@@ -203,7 +206,7 @@ async function finish() {
 function caption(t) { const c = $('#caption'); if (t) c.textContent = t; c.style.opacity = t ? 1 : 0; }
 function setup(n = 0, got = []) { // n통까지 배달한 상태로 시작
   G.run++; mapRun++; tweens.length = 0; next = null; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1, words: 0, vista: false}); for (const k of KEYS.slice(0, n)) { const r = probe(G.T, k, B, 'lin'); G.T[r.at] = k; G.steps += r.path.length; G.n++; }
-  giants.forEach((g, i) => { g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
+  giants.forEach((g, i) => { g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
   hour = Math.min(n, 7); show = shot = acting = ride = auto = null; U.uPulse.value.w = 0; pos.set(0, floorAt(0, 7), 7); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; flying = false; grounded = true; cargo.visible = beam.visible = trail.visible = lamps.m.visible = false; mail.x = 1.9; mail.z = 1.2; mail.t = 1; mail.from = null; mailLetter.visible = true; calmDown(); revive(); for (const q of ['#map', '#talk', '#letter', '#end']) $(q).hidden = true; caption(''); hud();
 }
 async function begin(n, got) {
