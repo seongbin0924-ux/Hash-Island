@@ -1,6 +1,6 @@
 // CLAUDE.md "검증용 정답"을 고정하는 테스트.
 // 실행: 브라우저로 tests/index.html 열기(로컬 서버 필요) 또는 Node가 있으면 `npm test`
-import {code, bits, hk, probe, lhAddr, put, split} from '../js/hashing.js';
+import {code, bits, hk, probe, chainPut, chainFind, lhAddr, put, split} from '../js/hashing.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({name, fn});
@@ -82,6 +82,18 @@ test('선형 탐사 b=7, 키 1,4,5,8,15,10 → 8은 2번, 15는 3번, 10은 6번
 test('이차 탐사 b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10은 4번', () => {
   const at = probeAll([1, 8, 15, 3, 10], 7, 'quad');
   eq([at[8], at[15], at[3], at[10]], [2, 5, 3, 4], '도착 버킷');
+});
+
+// 선형 탐사와 같은 키(+13)를 체이닝으로. 손으로 계산: 나머지가 1인 1, 8, 15만 한 버킷에 매달림
+test('체이닝 b=7, 키 1,4,5,8,15,10,13 → 1번에 1,8,15 / 15는 3번 비교, 10은 1번 비교, 모두 찾는 데 10번', () => {
+  const T = Array(7).fill(null), keys = [1, 4, 5, 8, 15, 10, 13], put = {};
+  for (const k of keys) put[k] = chainPut(T, k, 7);
+  eq(T, [null, [1, 8, 15], null, [10], [4], [5], [13]], '버킷');
+  eq([put[8], put[15], put[10]], [{h: 1, at: 1}, {h: 1, at: 2}, {h: 3, at: 0}], '들어간 자리');
+  eq(chainFind(T, 15, 7).path, [1, 8, 15], '15를 찾는 길');
+  eq(chainFind(T, 10, 7).path, [10], '10을 찾는 길');
+  eq(chainFind(T, 22, 7), {h: 1, path: [1, 8, 15], at: -1}, '없는 22');
+  eq(keys.reduce((s, k) => s + chainFind(T, k, 7).path.length, 0), 10, '비교 횟수 합');
 });
 
 export function run() {

@@ -1,7 +1,7 @@
 // 땅과 식물: 섬 몸통, 물과 폭포, 풀, 들꽃, 섬마다 다른 나무, 바위, 배달하면 자라는 큰 나무
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {HUB, U, COMMON, H, isles, ponds, stream, spots, coast, edge, sector, isleAt, slope, roadGap, stamp, shade, bakeLand, env, canvasTex, noise, fbm, ridge, rnd} from './world-map.js';
+import {HUB, U, COMMON, H, isles, ponds, stream, spots, coast, edge, sector, isleAt, slope, roadGap, stamp, shade, bakeLand, ANNEX, env, canvasTex, noise, fbm, ridge, rnd} from './world-map.js';
 import {sproutWood, sproutLeaf, growHead, growBody, growDepth} from './world-bloom.js';
 
 const {lerp, smoothstep, clamp} = THREE.MathUtils;
@@ -197,7 +197,7 @@ export function buildFlora(scene, solids, islets) {
   });
 
   // ---------- 하늘길에 떠 있는 작은 바위섬: 내려앉아 쉴 수 있음 ----------
-  for (let t = 0; t < 900 && islets.length < 30; t++) { const a = rnd() * 6.283, d = 135 + rnd() * 430, x = Math.cos(a) * d, z = Math.sin(a) * d; if (edge(x, z) > -26 || islets.some(q => Math.hypot(q.x - x, q.z - z) < 46)) continue; islets.push({x, z, r: 3.5 + rnd() * 5.5, y: 6 + rnd() * 46, a: rnd() * 6.3}); }
+  for (let t = 0; t < 900 && islets.length < 30; t++) { const a = rnd() * 6.283, d = 135 + rnd() * 430, x = Math.cos(a) * d, z = Math.sin(a) * d; if (edge(x, z) > -26 || islets.some(q => Math.hypot(q.x - x, q.z - z) < 46) || ANNEX.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 22)) continue; islets.push({x, z, r: 3.5 + rnd() * 5.5, y: 6 + rnd() * 46, a: rnd() * 6.3}); }
   {
     const g = new THREE.SphereGeometry(1, 40, 26), p = g.attributes.position, T = [];
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = ridge(x * 1.4 + 9, y * 1.8 + z * 1.2 + 9, 4); if (y > 0) { const f = 1 + 0.10 * Math.sin(Math.atan2(z, x) * 5); p.setXYZ(i, x * 1.12 * f, y * 0.12 - 0.12, z * 1.12 * f); } else { const f = 1 + 0.10 * Math.sin(Math.atan2(z, x) * 5) * (1 + y); p.setXYZ(i, x * f * (1.12 + (n - 0.5) * 0.4 * -y), y * (1.0 + n * 0.8) - 0.12, z * f * (1.12 + (n - 0.5) * 0.4 * -y)); } T.push(y > -0.02 ? 0 : 0.10 - y * 0.6); }
@@ -319,12 +319,19 @@ export function buildFlora(scene, solids, islets) {
     const g = new THREE.PlaneGeometry(2.2, 5, 1, 4).translate(0, -2.3, 0); const n = g.attributes.normal, d = []; for (let i = 0; i < n.count; i++) { n.setXYZ(i, 0, 0.5, 0.86); d.push(0.95 - (0.5 - g.attributes.uv.getY(i)) * 0.5); } g.setAttribute('aD', new THREE.Float32BufferAttribute(d, 1));
     for (const k of [1, 2, 3, 5, 6, 7]) { const s = isles[k], list = []; for (let i = 0; i < 130; i++) { const a = rnd() * 6.283, c = coast(k, a), x = s.x + Math.cos(a) * (c + 0.25), z = s.z + Math.sin(a) * (c + 0.25); list.push({x, z, h: H(s.x + Math.cos(a) * c * 0.999, s.z + Math.sin(a) * c * 0.999) + 0.5, s: 0.5 + rnd() * 0.9, a: Math.PI / 2 - a + (rnd() - 0.5) * 0.7}); } place(g, leafMat('broad', '#fff', {sway: 0}), list, () => pick(BUSH[k])); }
   }
-  return {meadow, trees: all};
+  return {meadow, trees: all, under};
 }
 
 // ---------- 배달하면 자라는 큰 나무: 섬마다 그 섬의 나무 ----------
 export const TREE_NAME = ['눈꽃 전나무', '벚나무', '단풍나무', '바오밥나무', '대추야자', '반얀나무', '은행나무'];
 export const TINT = ['#a9c8ff', '#ff9dbd', '#ff7a45', '#d8b04a', '#ff9d6b', '#5fcf7a', '#ffcf33']; // 섬 색
+export function sprout(tg, tc, cg, kind, cc, o) { // u.value 0→1에 따라 자라는 나무: [줄기, 잎]
+  const u = {value: 0}; if (!tg.attributes.aS) sproutWood(tg); sproutLeaf(cg, kind === 'frond' ? 24 : 4, kind === 'frond');
+  const bark = env(new THREE.MeshStandardMaterial({color: tc, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 3}), 'stdgrow', q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\n' + growHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + growBody(true)); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNew;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vec3(1.0,0.56,0.22)*vNew*0.30;'); }, true);
+  const t = new THREE.Mesh(tg, bark), c = new THREE.Mesh(cg, leafMat(kind, cc, {...o, grow: u})); t.customDepthMaterial = growDepth(u, true); c.customDepthMaterial = growDepth(u, false, leafTex[kind]);
+  for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; } // SOUL: 자라는 동안에도 제 색
+  return {u, meshes: [t, c]};
+}
 export function buildGiants(scene) {
   const round = (y, w, h) => [[0, y, 0, w * 1.05, h], [w * 0.95, y - w * 0.42, w * 0.3, w * 0.76, h], [-w * 0.9, y - w * 0.40, w * 0.45, w * 0.78, h], [w * 0.1, y - w * 0.52, -w * 0.98, w * 0.78, h], [w * 0.45, y + w * 0.42, -w * 0.4, w * 0.66, h], [-w * 0.5, y + w * 0.46, w * 0.1, w * 0.66, h], [w * 0.3, y - w * 0.56, w * 0.98, w * 0.68, h]];
   const palmAt = [[0, 0, 13, 0.1], [3.2, 1.4, 10.5, 2.1], [-2.8, 1.8, 9.4, 4]];
@@ -338,10 +345,7 @@ export function buildGiants(scene) {
     () => [trunkGeo(16, 1.1, 0.8), '#75604c', crownGeo([[0, 11.5, 0, 5.6], [3, 14.8, 1, 4.4], [-2.8, 15.2, -1, 4.4], [0.4, 18.6, 0.6, 4.2], [-0.4, 14.5, -3.2, 4], [0, 22.4, 0, 2.9], [0.6, 13.2, 3.6, 3.8]], 88, 2.8), 'ginkgo', '#ffc91a', {glow: 0.26}],
   ];
   return MAKE.map((f, i) => {
-    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), g = new THREE.Group(), u = {value: 0}; g.position.set(s.x, H(s.x, s.z), s.z); g.visible = false; scene.add(g); if (!tg.attributes.aS) sproutWood(tg); sproutLeaf(cg, kind === 'frond' ? 24 : 4, kind === 'frond');
-    const bark = env(new THREE.MeshStandardMaterial({color: tc, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 3}), 'stdgrow', q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\n' + growHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + growBody(true)); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNew;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vec3(1.0,0.56,0.22)*vNew*0.30;'); }, true);
-    const t = new THREE.Mesh(tg, bark), c = new THREE.Mesh(cg, leafMat(kind, cc, {...o, grow: u})); t.customDepthMaterial = growDepth(u, true); c.customDepthMaterial = growDepth(u, false, leafTex[kind]);
-    for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; g.add(m); } // SOUL: 자라는 동안에도 제 색
+    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), g = new THREE.Group(), {u, meshes} = sprout(tg, tc, cg, kind, cc, o); g.position.set(s.x, H(s.x, s.z), s.z); g.visible = false; g.add(...meshes); scene.add(g);
     // 가지에 걸린 작은 등불
     const P = [], n = i === 4 ? 26 : 46; for (let k = 0; k < n; k++) { const q = Math.floor(rnd() * cg.attributes.position.count); P.push(new THREE.SphereGeometry(0.17, 8, 6).translate(cg.attributes.position.getX(q) * 1.02, cg.attributes.position.getY(q) - 0.7, cg.attributes.position.getZ(q) * 1.02)); }
     const bulbs = new THREE.Mesh(mergeGeometries(P), new THREE.MeshBasicMaterial({color: '#ffd9a0'})); g.add(bulbs);

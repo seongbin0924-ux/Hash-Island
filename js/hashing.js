@@ -20,6 +20,21 @@ export function probe(T, k, b, mode) {
   return {h, path, at: -1};
 }
 
+// 체이닝. T[i] = 버킷 i에 매달린 키들(들어온 순서). 충돌해도 다른 버킷으로 가지 않고 자기 버킷의 체인 끝에 붙는다
+// 반환: {h(버킷), at(체인에서 몇 번째, 0부터)}
+export function chainPut(T, k, b) {
+  const h = k % b;
+  T[h] = T[h] || [];
+  T[h].push(k);
+  return {h, at: T[h].length - 1};
+}
+// k를 찾으며 비교한 키 순서 path와 위치 at(없으면 -1)
+export function chainFind(T, k, b) {
+  const h = k % b, path = [];
+  for (const [i, x] of (T[h] || []).entries()) { path.push(x); if (x === k) return {h, path, at: i}; }
+  return {h, path, at: -1};
+}
+
 // Linear hashing. L = {r, q, B}, B[i] = {s: 버킷 칸(최대 2), o: overflow 체인}
 // 주소: h(k,r) < q ? h(k,r+1) : h(k,r)
 export function lhAddr(L, k) {

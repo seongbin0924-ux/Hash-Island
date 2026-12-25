@@ -86,6 +86,7 @@ Linear hashing, 버킷당 2칸, 시작 r=2, q=0, [A0,B4] [A1,B5] [C2] [C3]:
 
 Linear probing b=7, 키 1,4,5,8,15,10 → 8은 2번, 15는 3번, 10은 6번.
 Quadratic probing b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10은 4번.
+Chaining b=7, 키 1,4,5,8,15,10,13 → 1번에 1,8,15가 차례로 이어짐. 찾는 비교 횟수 1,1,1,2,3,1,1, 모두 10번.
 
 로직을 바꾸면 위 결과가 그대로 나오는지 테스트부터 돌린다.
 
@@ -100,7 +101,7 @@ Quadratic probing b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10�
 ## 파일 구조와 실행
 
 - `index.html`: 화면·게임 흐름. `<script type="module">`로 `js/hashing.js`를 불러온다.
-- `js/hashing.js`: 해싱 로직(code, bits, hk, probe, lhAddr, put, split). UI 코드 없음.
+- `js/hashing.js`: 해싱 로직(code, bits, hk, probe, chainPut, chainFind, lhAddr, put, split). UI 코드 없음.
 - `play3d.html` + `js/play3d.js`: 3D 시제품(1일차). 로컬 서버로 열고 http://localhost:8000/play3d.html
 - `bloom.html` + `js/bloom.js`: 이전 시제품 "생기의 길"(2026-12-25, 승재 요청). 스토리 대신, 너구리를 직접 움직여 덤불을 헤치고 씨앗(키)을 마을(버킷)에 심으면 둘레가 살아나는 것이 재미 요소. 선형 탐사 예제(b=7, 키 1,4,5,8,15,10) 한 판. 정답은 `probe()`로만 구함. http://localhost:8000/bloom.html
 - `world.html`: **현재 방향** "너구리 하늘 우체부"(2026-12-25 밤, 승재 결정). 죽은 이에게 못 다한 말을 천국의 섬으로 배달하는 우체부 이야기. 구름 위 섬 8개(가운데 하늘 우체국 + 0~6번 섬)로 된 오픈월드. http://localhost:8000/world.html
@@ -111,6 +112,12 @@ Quadratic probing b=7, 키 1,8,15,3,10 → 8은 2번, 15는 5번, 3은 3번, 10�
   - 잿빛 섬 되살리기(2026-12-26, 성빈 요청): 편지가 끊겨 색을 잃은 섬이 편지를 받으면 살아난다. 살아난 반지름은 `U.uLife`(섬 0~6 + 우체국) 하나로 정하고 셰이더 `alive()`와 JS `lifeAt()`이 같이 쓴다. 우체국 섬은 전한 편지 수만큼 넓게 살아난다. 등장인물·편지·큰 나무는 재질 `defines`에 `SOUL`을 넣어 늘 제 색. 잿빛일 때 주민 대사는 `world-story.js`의 `GREY`.
   - 캐릭터 다듬기는 성빈 담당(2026-12-26). 옷 색·머리는 `world-cast.js`의 `LOOK`, 키·몸집·든 물건은 `world-face.js`의 `SHAPE`, 표정은 `MOOD`. 표정 순서는 기다림 `sad` → 편지 읽기 `moved` → 대답 `warm` → 살아난 섬 `glad`이고 world.js의 `people()`에서 고른다. 사람 주민에게만 있고 너구리·강아지·할아버지에게는 아직 없다.
   - 큰 나무가 자라는 장면: `js/world-bloom.js`. 정점마다 돋아나는 때(`aS.w`)와 접힌 자리(`aS.xyz`)가 있고 `uGrow` 0→1로 자란다. 장면 순서(고요한 밤 → 빛무늬 → 줄기 → 개화 → 섬이 살아남)는 world.js의 `deliver()`. 두 번째 나무부터 Space를 누르고 있으면 빨리 넘어간다.
+  - 둘째 날 "새 이웃"(체이닝, 2026-12-26, 승재 결정): 첫째 날 편지를 보낸 이웃 7명이 같은 번호(1,4,5,8,15,10,13)로 하늘 섬에 이사 온다. 섬마다 빈집이 2채이고, 다 차면 다른 섬으로 보내지 않고 그 섬 뒤에 부속 섬을 지어 다리로 잇는다(= 체인). 결과는 1번 [1,8]+[15], 3번 [10], 4번 [4], 5번 [5], 6번 [13]. 찾는 비교 횟수는 모두 10번으로 첫째 날 14번과 표로 비교한다.
+    - "한 섬에 2채"는 linear hashing 예제의 버킷당 2칸에 맞춘 게임 연출이고, 체이닝의 비교 횟수에는 영향이 없다(강의자료와 맞는지 성빈 확인 필요).
+    - 자리는 `chainPut()`, 비교 횟수는 `chainFind()`(둘 다 `js/hashing.js`)로만 구함.
+    - 파일: `js/world-homes.js`(둘째 날 흐름 전체), `js/world-story2.js`(이웃 이야기·대사), `js/world-annex.js`(부속 섬·다리·문패·종이비행기). 부속 섬이 생기는 섬은 `world-map.js`의 `ANNEX`, 빈집 방향은 `DOOR`.
+    - 제목 화면의 "둘째 날: 새 이웃" 또는 첫째 날 엔딩에서 시작. 진행은 `localStorage`의 `hashisland.homes`에 따로 저장.
+  - 다음 계획: 셋째 날 linear hashing(부속 섬이 생길 때마다 등대 차례가 된 섬이 둘로 갈라짐), 넷째 날 extendible hashing(우체국의 하늘 문이 2배가 됨).
   - 조작: 마우스를 움직이면 시선이 돈다(클릭하면 커서 숨김, Esc 해제, 대화·지도에서는 커서가 돌아옴). F는 화면 아래 버튼(편지 받기, 바람 타고 가기).
   - 진행은 브라우저 `localStorage`의 `hashisland.letters`에 저장. `window.__world`와 `?manual`은 확인·디버깅용.
 - `tests/hashing.test.js`: 위 "검증용 정답" 테스트. `tests/index.html`은 브라우저 실행용 페이지.

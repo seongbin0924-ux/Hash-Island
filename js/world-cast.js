@@ -86,6 +86,13 @@ export const LOOK = {
   ranger: {skin: '#e9bd98', hair: 'bob', hairC: '#8a5a38', top: '#8aa65a', bottom: '#6a5a40', hat: 'explorer', hatC: '#a5834e'},
   gardener: {skin: '#edc4a6', hair: 'bun', hairC: '#cfcbc6', top: '#c98ab4', bottom: '#7a9a5a', dress: 1, hat: 'straw', hatC: '#ecd49a', apron: '#fdf4e2', short: 0.92},
   scholar: {skin: '#edc6a8', hair: 'short', hairC: '#3a322e', top: '#f7f4ec', bottom: '#eef0ee', dress: 1, hat: 'gat', hatC: '#25222a', beard: '#d8d3cc'},
+  // 둘째 날에 이사 오는 이웃 (js/world-story2.js)
+  hayun: {skin: '#f2cbb0', hair: 'bun', hairC: '#ece7e0', top: '#f0a3b8', bottom: '#fdeee6', dress: 1, scarf: '#ffe3ea'},
+  manho: {skin: '#e6b994', hair: 'short', hairC: '#e2dfda', top: '#d8c39c', bottom: '#5c5a62', vest: '#7a6a52', beard: '#e6e2dc', glasses: 1},
+  seojin: {skin: '#e9bf9c', hair: 'bob', hairC: '#c3bcb2', top: '#f3ead6', bottom: '#5f6f4a', hat: 'explorer', hatC: '#cdb27c', vest: '#7f9a5e'},
+  minjae: {skin: '#efc4a3', hair: 'short', hairC: '#cbc6be', top: '#5f86b8', bottom: '#4a4550', scarf: '#d96a3a'},
+  jiwoo: {skin: '#f3ccb1', hair: 'bob', hairC: '#ddd5ce', top: '#ffce6b', bottom: '#5f7fa8', scarf: '#fff3df'},
+  suni: {skin: '#ecc2a2', hair: 'bun', hairC: '#eae6e0', top: '#fdf6e6', bottom: '#e8b93c', dress: 1, hanbok: '#c9484f', short: 0.94},
 };
 export function person(look) {
   const o = {h: 1, w: 1, ...LOOK[look], ...SHAPE[look]}, {h, w} = o, root = new THREE.Group(), body = new THREE.Group(), trunk = new THREE.Group(), headG = new THREE.Group(), arms = []; root.add(body); body.add(trunk); trunk.scale.set(w, h, w); body.rotation.x = o.stoop ?? 0; root.scale.setScalar((o.short ?? 1) * 1.12);

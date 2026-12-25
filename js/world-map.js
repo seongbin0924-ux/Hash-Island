@@ -78,6 +78,9 @@ export function stamp(map, x, z, r, f) { // 지도에 둥근 자국 남기기 (�
 
 // ---------- 길: 광장에서 우체국 쪽 절벽, 바깥 전망대, 연못으로 ----------
 const roadPts = [];
+// 부속 섬 자리(둘째 날): 섬 i의 우체국 반대쪽 절벽에서 다리를 건너면 있다. at: 다리가 시작되는 곳, x·z: 부속 섬 가운데
+export const annexSite = i => { const s = isles[i], a = angle(i) + 0.33, c = Math.cos(a), d = Math.sin(a), r = 15, e = coast(i, a) - 5, L = 27; return {i, a, c, d, r, L, at: {x: s.x + c * e, z: s.z + d * e}, x: s.x + c * (e + L + r - 2), z: s.z + d * (e + L + r - 2)}; };
+export const ANNEX = [1].map(annexSite);
 export const spots = isles.map(s => { // 섬마다 이름 붙은 자리
   const home = s.i === HUB ? 1.2 : angle(s.i) + Math.PI, at = (a, k) => { const r = coast(s.i, a) * k; return {x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r}; };
   const p = ponds.find(q => q.k === s.i), far = home + (s.i % 2 ? 2.5 : -2.4);
@@ -87,6 +90,10 @@ spots.forEach((s, i) => [s.gate, s.view, s.pond].filter(Boolean).forEach((q, n) 
   const dx = q.x - s.x, dz = q.z - s.z, L = Math.hypot(dx, dz), m = Math.ceil(L);
   for (let k = 0; k <= m; k++) { const u = k / m, o = Math.sin(u * Math.PI * 2 + i + n) * 7 * Math.sin(u * Math.PI), x = s.x + dx * u - dz / L * o, z = s.z + dz * u + dx / L * o; roadPts.push([x, z]); stamp(dirt, x, z, 3.1, (v, t) => Math.max(v, 1 - smoothstep(t, 0.35, 1))); }
 }));
+for (const q of ANNEX) { const s = isles[q.i], L = Math.hypot(q.at.x - s.x, q.at.z - s.z); for (let k = 8; k < L; k++) { const x = s.x + q.c * k, z = s.z + q.d * k; roadPts.push([x, z]); stamp(dirt, x, z, 2.7, (v, t) => Math.max(v, 1 - smoothstep(t, 0.35, 1))); } }
+// 새 이웃이 들어오는 집 두 채의 방향(world-build.js의 집 자리)과 그 앞마당. 풀이 사람을 가리지 않게 흙으로 둠
+export const DOOR = [-0.62, 0.66];
+for (let i = 0; i < 7; i++) for (const da of DOOR) { const s = spots[i], c = Math.cos(angle(i) + da), d = Math.sin(angle(i) + da); for (const [r, t] of [[11.6, -2.4], [11.8, 0], [11.6, 1.6]]) stamp(dirt, s.x + c * r - d * t, s.z + d * r + c * t, 2.8, (v, q) => Math.max(v, 1 - smoothstep(q, 0.45, 1))); }
 export const roadGap = (x, z) => { let d = 1e9; for (const p of roadPts) d = Math.min(d, (x - p[0]) ** 2 + (z - p[1]) ** 2); return Math.sqrt(d); };
 const LUSH = [0.34, 1, 0.95, 0.96, 0.10, 1, 0.95, 1]; // 섬마다 풀이 나는 정도
 span((q, x, z, s) => {

@@ -175,6 +175,10 @@ const YARD = [ // 마당 꾸밈: 섬 느낌을 더하는 소품
   f => { for (let k = 0; k < 7; k++) add(ball(0.42, 16).scale(1, 1.15, 1), 'ink', f, (k % 4) * 0.85 - 1.2, 0.46, k > 3 ? 0.8 : 0); for (let k = 0; k < 7; k++) add(cyl(0.3, 0.3, 0.1, 14), 'ink', f, (k % 4) * 0.85 - 1.2, 0.95, k > 3 ? 0.8 : 0); },
 ];
 
+export function houseAt(i, k, frame) { // 집 한 채만 따로 (부속 섬에 짓는 집)
+  const was = here, own = bins[8] = {}; here = 8; HOUSE[i](frame, k); here = was; bins.length = 8; const g = new THREE.Group();
+  for (const [key, list] of Object.entries(own)) { const m = new THREE.Mesh(mergeGeometries(list), mats[key]); m.castShadow = key !== 'pane'; m.receiveShadow = true; g.add(m); } return g;
+}
 export function buildVillages(scene, solids) {
   const put = (x, z, r, h = 7) => solids.push({x, z, r, y: H(x, z), h});
   for (let i = 0; i < B; i++) {
