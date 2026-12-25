@@ -11,6 +11,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {probe} from './hashing.js';
 import {B, U, H, slope, spots, angle, env, rnd, buildLand, crownGeo, trunkGeo, leafMat, leafDepth, canvasTex, BARK} from './world-land.js';
+import {buildLife} from './world-life.js';
 
 const KEYS = [1, 4, 5, 8, 15, 10]; // 강의자료 선형 탐사 예제 (b = 7)
 const TINT = ['#ff8a7a', '#ffb648', '#7fdc8c', '#62c6ff', '#b79bff', '#ff9ccb', '#ffe05c']; // 마을 색
@@ -37,11 +38,12 @@ const LIGHT = [ // [해 높이°, 해 방위°, 햇빛, 천정, 지평선, 그�
   [8, -66, C(3.7, 1.75, 0.72), C(0.10, 0.17, 0.44), C(0.98, 0.50, 0.27), C(0.56, 0.50, 0.80), C(0.30, 0.22, 0.2), 0.7],
   [4.5, -80, C(3.0, 1.25, 0.55), C(0.07, 0.11, 0.34), C(0.86, 0.42, 0.28), C(0.40, 0.42, 0.78), C(0.18, 0.16, 0.22), 1],
 ];
-let hour = 0; const sunDir = U.uSun.value;
+let hour = 0; const DUST = C(0.60, 0.49, 0.37), sunDir = U.uSun.value;
 function light(h) {
   const i = Math.min(LIGHT.length - 2, Math.floor(h)), f = h - i, a = LIGHT[i], b = LIGHT[i + 1], el = lerp(a[0], b[0], f) * Math.PI / 180, az = lerp(a[1], b[1], f) * Math.PI / 180;
   sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el) * -1).normalize();
   U.uSunC.value.copy(a[2]).lerp(b[2], f).multiplyScalar(0.33); U.uZen.value.copy(a[3]).lerp(b[3], f); U.uHor.value.copy(a[4]).lerp(b[4], f); U.uGlow.value = lerp(a[7], b[7], f);
+  const dust = 1 - Math.min(1, h / 5); U.uHor.value.lerp(DUST, dust * 0.5); U.uZen.value.lerp(DUST, dust * 0.34); // 황폐할수록 먼지 낀 하늘
   sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.45; hemi.color.copy(a[5]).lerp(b[5], f); hemi.groundColor.copy(a[6]).lerp(b[6], f); hemi.intensity = 1.55;
 }
 light(0);
@@ -55,11 +57,16 @@ const TEX = {
   wood: canvasTex(256, (g, n) => { for (let x = 0; x < 4; x++) { const l = rnd() * 25; g.fillStyle = `rgb(${168 + l},${122 + l},${82 + l})`; g.fillRect(x * 64, 0, 62, n); g.fillStyle = '#4a3020'; g.fillRect(x * 64 + 61, 0, 3, n); } for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(70,40,20,${rnd() * 0.3})`; g.beginPath(); const x = rnd() * n; g.moveTo(x, 0); g.bezierCurveTo(x + 5, n / 3, x - 5, n / 1.5, x, n); g.stroke(); } }),
   stone: canvasTex(256, (g, n) => { g.fillStyle = '#776d60'; g.fillRect(0, 0, n, n); for (let y = 0; y < 6; y++) for (let x = -1; x < 5; x++) { const l = rnd() * 45, w = 50 + rnd() * 8; g.fillStyle = `rgb(${165 + l},${155 + l},${138 + l})`; g.beginPath(); g.roundRect(x * 58 + (y % 2) * 28 + 3, y * 42.7 + 3, w, 37, 10); g.fill(); } speck(g, n, 120, '60,55,40'); }),
 };
+// 건물 재질: 황폐한 마을은 빛바랜 색에 불이 꺼져 있고, 살아나면 제 색과 불빛이 돌아옴
+const town = (m, key) => env(m, 't' + key, s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(transformed,1.0)).xz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat al = alive(vW); diffuseColor.rgb = mix((vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)))*0.85+diffuseColor.rgb*0.15)*vec3(0.74,0.63,0.51)*(0.7+0.5*texture2D(uN,vW/6.0).a),diffuseColor.rgb,al);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= al;');
+});
 const mats = {}, bins = {}; // 건물은 재질별로 한 덩어리로 합쳐 그림
-const mat = (key, tex, color, o = {}) => (mats[key] ??= env(new THREE.MeshStandardMaterial({color, map: tex, bumpMap: tex, bumpScale: 2.2, roughness: 0.92, ...o}), 'b' + !!tex));
+const mat = (key, tex, color, o = {}) => (mats[key] ??= town(new THREE.MeshStandardMaterial({color, map: tex, bumpMap: tex, bumpScale: 2.2, roughness: 0.92, ...o}), !!tex));
 mat('wall', TEX.wall, '#fff4e2'); mat('wood', TEX.wood, '#c99a6c'); mat('dark', TEX.wood, '#9a6b48'); mat('stone', TEX.stone, '#efe4d0'); mat('white', null, '#fff7ea'); mat('metal', null, '#46504e', {roughness: 0.5, metalness: 0.4}); mat('leaf', null, '#4f8a35'); mat('brass', null, '#ffc94d', {roughness: 0.35, metalness: 0.5});
 TINT.forEach((c, i) => { const q = new THREE.Color(c); q.offsetHSL(0, -0.42, -0.2); mat('roof' + i, TEX.tile, q); mat('tint' + i, null, c); });
-const lampMat = mats.lamp = env(new THREE.MeshStandardMaterial({color: '#fff0c4', emissive: '#ffb54a', roughness: 0.4}), 'b0');
+const lampMat = mats.lamp = town(new THREE.MeshStandardMaterial({color: '#fff0c4', emissive: '#ffb54a', roughness: 0.4}), false);
 const M4 = new THREE.Matrix4();
 function add(g, key, frame, x = 0, y = 0, z = 0, r = [0, 0, 0], uv = 0) {
   if (g.index) g = g.toNonIndexed(); else g = g.clone();
@@ -92,7 +99,7 @@ function house(f, roof, w = 5, h = 3.2, d = 4.4, upper = false) {
   const win = (x, y, z, ry) => { const q = inner(f, x, y, z, ry); add(box(1.06, 1.16, 0.14), 'dark', q, 0, 0, 0, undefined, 1.4); add(box(0.84, 0.94, 0.18, 0.03), 'glass', q, 0, 0, 0.01); add(box(0.07, 0.96, 0.2, 0.02), 'dark', q, 0, 0, 0.03); add(box(0.86, 0.07, 0.2, 0.02), 'dark', q, 0, 0, 0.03); add(box(1.16, 0.26, 0.34), 'wood', q, 0, -0.74, 0.2, undefined, 1.2); for (let i = 0; i < 5; i++) { add(ball(0.13, 7), 'leaf', q, -0.44 + i * 0.22, -0.55, 0.22 + (i % 2) * 0.06); add(ball(0.085, 7), 'tint' + ((i * 3 + (x > 0 ? 1 : 0)) % B), q, -0.42 + i * 0.21, -0.43, 0.28); } };
   for (const s of [-1, 1]) { win(s * w * 0.32, 2.05, front + 0.03, 0); win(s * (w / 2 + 0.03), 2.05, 0, s * Math.PI / 2); if (upper) win(s * w * 0.25, 0.6 + h * 1.36, D2 / 2 + 0.03, 0); }
 }
-mats.glass = env(new THREE.MeshStandardMaterial({color: '#9fc4cc', emissive: '#ffae45', roughness: 0.15}), 'b0');
+mats.glass = town(new THREE.MeshStandardMaterial({color: '#9fc4cc', emissive: '#ffae45', roughness: 0.15}), false);
 const spin = [];
 function lantern(f, x, z) { add(cyl(0.05, 0.08, 2.6, 8), 'metal', f, x, 1.3, z); add(box(0.6, 0.06, 0.06), 'metal', f, x + 0.25, 2.55, z); add(box(0.26, 0.36, 0.26, 0.05), 'lamp', f, x + 0.48, 2.3, z); add(new THREE.ConeGeometry(0.25, 0.18, 4), 'metal', f, x + 0.48, 2.56, z, [0, Math.PI / 4, 0]); }
 const LANDMARK = [
@@ -182,6 +189,9 @@ const PN = 420, pollen = (() => { const p = new Float32Array(PN * 3).map(() => r
   vertexShader: 'uniform float uT,uGlow; uniform vec3 uHero; varying float a; void main(){ vec3 q = position*vec3(46.0,11.0,46.0) + vec3(uT*0.7,sin(uT*0.4+position.x*40.0)*0.8,uT*0.4+sin(uT*0.6+position.z*30.0)); vec3 c = uHero+vec3(0.0,4.2,0.0), S = vec3(46.0,11.0,46.0); q = c + (fract((q-c)/S)-0.5)*S; vec4 v = viewMatrix*vec4(q,1.0); a = (0.35+uGlow)*(0.5+0.5*sin(uT*1.4+position.y*60.0))*smoothstep(1.0,4.0,-v.z); gl_PointSize = clamp((38.0+uGlow*30.0)/-v.z,1.0,12.0); gl_Position = projectionMatrix*v; }',
   fragmentShader: 'uniform vec3 uSunC; varying float a; void main(){ float d = length(gl_PointCoord-0.5); gl_FragColor = vec4(vec3(1.0,0.86,0.48)*smoothstep(0.5,0.0,d)*a,1.0); }'})); m.frustumCulled = false; scene.add(m); return m; })();
 
+// ---------- 살아나는 마을과 주민 ----------
+const life = buildLife({scene, camera, spots, TINT, H, env, U, calm, rnd, host: $('#tags')});
+
 // ---------- 소리: 바람과 잔잔한 종소리 (코드로 만듦) ----------
 let ac = null, bus = null, muted = false, plink = 3;
 function audio() { if (ac) return; try { ac = new AudioContext(); bus = ac.createGain(); bus.gain.value = muted ? 0 : 1; bus.connect(ac.destination); const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); s.buffer = n; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.05; o.frequency.value = 0.11; k.gain.value = 0.025; o.connect(k).connect(g.gain); s.connect(f).connect(g).connect(bus); s.start(); o.start(); } catch { ac = null; } }
@@ -207,17 +217,18 @@ async function visit(i) {
   G.steps++; G.at = i;
   if (G.T[i] != null) { G.pos++; hud(); tone(220, 0, 0.12, 0.5); tone(233, 0.02, 0.1, 0.5); say(`충돌! ${i}번 마을엔 ${G.T[i]}번 나무가 있어요`, '이미 찼으니 바로 다음 번호 마을로 가요. 몇 번일까요?'); return; }
   G.T[i] = k; G.n++; G.state = 'bloom'; cargo.visible = false; hud();
-  say(`${i}번 마을에 큰 나무가 자라요`, G.pos ? `${k} % ${B} = ${G.path[0]}이지만 차 있어서 ${G.path.length}번째로 들른 마을에 심었어요.` : `${k} % ${B} = ${i}, 한 번에 찾았어요.`);
+  say(`${i}번 마을이 살아나요`, G.pos ? `${k} % ${B} = ${G.path[0]}이지만 차 있어서 ${G.path.length}번째로 들른 마을에 심었어요.` : `${k} % ${B} = ${i}, 한 번에 찾았어요.`);
   [0, 2, 4, 5, 7, 9].forEach((s, n) => tone(SCALE[s] * (n > 3 ? 1 : 1), n * 0.28, 0.1, 3)); show = {i, t: 0, yaw: Math.atan2(-spots[i].x, -spots[i].y) + 0.5};
   const p = U.uPulse.value; p.set(spots[i].x, spots[i].y, 0, 0);
-  const h0 = hour; giants[i].g.visible = true;
-  await tween(6, t => { const g = 1 - (1 - Math.min(1, t * 1.35)) ** 3; giants[i].size = g * (1 + 0.06 * Math.sin(t * 14) * (1 - t)); p.z = t * 150; p.w = Math.sin(Math.min(1, t * 1.05) * Math.PI) ** 0.6; hour = lerp(h0, G.n, t); }); if (run !== G.run) return;
+  const h0 = hour; giants[i].g.visible = true; life.wake(i);
+  await tween(6, t => { const g = 1 - (1 - Math.min(1, t * 1.35)) ** 3; giants[i].size = g * (1 + 0.06 * Math.sin(t * 14) * (1 - t)); p.z = t * 100; life.grow(i, t, G.n); p.w = Math.sin(Math.min(1, t * 1.05) * Math.PI) ** 0.6; hour = lerp(h0, G.n, t); }); if (run !== G.run) return;
   p.w = 0; show = null;
   if (G.n < KEYS.length) { const s = spots[i], a = angle(i); offer(s.x - Math.cos(a) * 30, s.y - Math.sin(a) * 30); return; }
+  life.finale(); // 여섯 그루가 다 자라면 섬 끝까지 살아남
   G.state = 'over'; $('#dock').hidden = true; $('#end').hidden = false;
   $('#result').textContent = `씨앗 6개를 심으며 마을 ${G.steps}곳을 들렀어요. 1, 4, 5번은 한 번에 심었지만 마지막 10번은 네 곳이나 들렀죠? 1번부터 6번까지 한 덩어리로 뭉쳤기 때문이에요. 이것이 선형 탐사의 클러스터링이에요.`;
 }
-function reset() { G.run++; tweens.length = 0; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1}); giants.forEach(g => { g.size = 0; g.g.visible = false; }); hour = 0; show = null; U.uPulse.value.w = 0; pos.set(0, H(0, 2), 2); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; inside = -1; intro = calm ? 1 : 0; $('#end').hidden = true; $('#dock').hidden = false; offer(-6, -26); }
+function reset() { G.run++; tweens.length = 0; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1}); giants.forEach(g => { g.size = 0; g.g.visible = false; }); hour = 0; show = null; U.uPulse.value.w = 0; life.reset(); pos.set(0, H(0, 2), 2); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; inside = -1; intro = calm ? 1 : 0; $('#end').hidden = true; $('#dock').hidden = false; offer(-6, -26); }
 $('#again').onclick = reset; $('#stay').onclick = () => { $('#end').hidden = true; };
 
 // ---------- 입력 ----------
@@ -311,12 +322,14 @@ function step(dt, snap) {
   const c = show ? v3.set(spots[show.i].x, H(spots[show.i].x, spots[show.i].y), spots[show.i].y) : v3.copy(pos), q = 124 / 2048 * 4; sun.target.position.set(Math.round(c.x / q) * q, Math.round(c.y), Math.round(c.z / q) * q); sun.position.copy(sun.target.position).addScaledVector(sunDir, 200); sun.target.updateMatrixWorld();
   camera.getWorldDirection(v3); for (const m of world.meadow) { const o = intro < 1 || show ? eye : pos; m.uC.value.set(o.x + v3.x * m.S * 0.3, o.z + v3.z * m.S * 0.3); }
   giants.forEach((g, i) => { if (g.size) { g.g.scale.setScalar(Math.max(0.001, g.size)); g.g.rotation.z = Math.sin(T * 0.7 + i) * 0.006; g.l.intensity = g.size * (12 + U.uGlow.value * 90); } });
-  mats.lamp.emissiveIntensity = 0.4 + U.uGlow.value * 4; mats.glass.emissiveIntensity = U.uGlow.value * 1.7; for (const w of spin) w.rotation.z += dt * 0.7;
+  mats.lamp.emissiveIntensity = 0.4 + U.uGlow.value * 4; mats.glass.emissiveIntensity = 0.35 + U.uGlow.value * 1.5; for (const w of spin) w.rotation.z += dt * 0.7 * life.size[1]; // 풍차는 1번 마을이 살아나야 돎
   if (drop.visible) { drop.children[0].position.y = 0.7 + Math.sin(T * 2) * 0.18; drop.children[0].rotation.y = T * 0.9; }
-  for (const s of sheep) { s.t -= dt; if (s.t < 0) { s.go = !s.go; s.t = 2 + Math.random() * 5; if (s.go) s.a += (Math.random() - 0.5) * 2.4; } if (s.go) { const nx = s.x + Math.sin(s.a) * dt * 0.9, nz = s.z + Math.cos(s.a) * dt * 0.9; if (H(nx, nz) > 3 && slope(nx, nz) < 0.5) { s.x = nx; s.z = nz; } else s.a += 2; } s.g.position.set(s.x, H(s.x, s.z) + (s.go ? Math.abs(Math.sin(T * 7 + s.a)) * 0.05 : 0), s.z); s.g.rotation.y = s.a; s.h.rotation.x = lerp(s.h.rotation.x, s.go ? 0 : 0.8, dt * 2); s.h.position.y = lerp(s.h.position.y, s.go ? 1.2 : 0.72, dt * 2); }
+  for (const s of sheep) { s.k = lerp(s.k ?? 0, life.at(s.x, s.z) ? 1 : 0, Math.min(1, dt * 1.5)); s.g.visible = s.k > 0.02; s.s ??= s.g.scale.x; s.g.scale.setScalar(s.k * s.s); s.t -= dt; // 양은 풀이 돌아온 곳에 나타남
+    if (s.t < 0) { s.go = !s.go; s.t = 2 + Math.random() * 5; if (s.go) s.a += (Math.random() - 0.5) * 2.4; } if (s.go) { const nx = s.x + Math.sin(s.a) * dt * 0.9, nz = s.z + Math.cos(s.a) * dt * 0.9; if (H(nx, nz) > 3 && slope(nx, nz) < 0.5) { s.x = nx; s.z = nz; } else s.a += 2; } s.g.position.set(s.x, H(s.x, s.z) + (s.go ? Math.abs(Math.sin(T * 7 + s.a)) * 0.05 : 0), s.z); s.g.rotation.y = s.a; s.h.rotation.x = lerp(s.h.rotation.x, s.go ? 0 : 0.8, dt * 2); s.h.position.y = lerp(s.h.position.y, s.go ? 1.2 : 0.72, dt * 2); }
   birds.forEach(b => { const a = T * 0.055 + b.f * 2.1, r = 120 + b.f * 34; b.g.position.set(Math.cos(a) * r, 58 + b.f * 9, Math.sin(a) * r).add(v3.copy(b.o).applyAxisAngle(camera.up, -a)); b.g.rotation.y = -a; const f = Math.sin(T * 7 + b.p) * (Math.sin(T * 0.6 + b.p) > -0.2 ? 0.55 : 0.08); b.l.rotation.z = f; b.r.rotation.z = -f; });
   if (ac && !muted && (plink -= dt) < 0) { plink = 1.6 + Math.random() * 3.4; const n = Math.floor(Math.random() * 5); tone([392, 440, 523, 587, 659][n], 0, 0.028, 3.2); if (Math.random() < 0.4) tone([392, 440, 523, 587, 659][n] / 2, 0.1, 0.03, 4); }
   v3.copy(camera.position).addScaledVector(sunDir, 1000).project(camera); const out = Math.max(Math.abs(v3.x), Math.abs(v3.y)); rays.uniforms.uS.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5, v3.z < 1 ? 1 - smoothstep(out, 1, 1.7) : 0);
+  life.step(dt, T, pos, G.state === 'bloom' || intro < 1 || !$('#end').hidden);
   overlay();
 }
 const clock = new THREE.Clock();
@@ -326,5 +339,5 @@ function loop() {
   if (++frames > 50 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (slow > 0.027 && level < 5) { level++; if (level === 1 || level === 3) { ratio *= 0.75; resize(); } else if (level === 5) { bloom.enabled = false; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else for (const m of world.meadow) m.g.instanceCount = Math.floor(m.count * (level === 2 ? 0.55 : 0.3)); frames = 0; slow = 0.016; } }
 }
 resize(); reset(); step(0.001, true); window.__ready = true; $('#loading').classList.add('gone'); setTimeout(() => { $('#loading').hidden = true; }, 900);
-window.__world = {G, step, pos, spots, drop, world, H, slope, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; idleLook = -99; }, giants, info: () => renderer.info.render, state: () => ({level, ratio, slow, gliding, grounded})}; // 브라우저 확인·디버깅용
+window.__world = {G, step, pos, spots, drop, world, H, slope, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; idleLook = -99; }, giants, life, info: () => renderer.info.render, state: () => ({level, ratio, slow, gliding, grounded})}; // 브라우저 확인·디버깅용
 if (!/[?&]manual/.test(location.search)) loop();

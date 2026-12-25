@@ -77,9 +77,15 @@ landTex.minFilter = landTex.magFilter = THREE.LinearFilter;
 export const U = {
   uT: {value: 0}, uSun: {value: new THREE.Vector3(0, 1, 0)}, uSunC: {value: new THREE.Color()}, uZen: {value: new THREE.Color()}, uHor: {value: new THREE.Color()},
   uH: {value: landTex}, uN: {value: noiseTex}, uHero: {value: new THREE.Vector3()}, uPulse: {value: new THREE.Vector4()}, uGlow: {value: 0},
+  uLife: {value: [...spots, new THREE.Vector2()].map(s => new THREE.Vector3(s.x, s.y, -99))}, // 살아난 땅: [x, z, 반지름]. 0~6 마을, 7 우체국 언덕
 };
 export const COMMON = `
-uniform float uT,uGlow; uniform vec3 uSun,uSunC,uZen,uHor,uHero; uniform sampler2D uH,uN; uniform vec4 uPulse;
+uniform float uT,uGlow; uniform vec3 uSun,uSunC,uZen,uHor,uHero; uniform sampler2D uH,uN; uniform vec4 uPulse; uniform vec3 uLife[8];
+float alive(vec2 p){ // 0 황폐한 땅 ~ 1 살아난 땅. 씨앗을 심은 마을 둘레만 1이 됨
+  float n = (texture2D(uN,p/47.0).g-0.5)*22.0, a = 0.0;
+  for(int i=0;i<8;i++) a = max(a,smoothstep(0.0,9.0,uLife[i].z-distance(p,uLife[i].xy)+n));
+  return a;
+}
 vec3 skyCol(vec3 d){
   float y = max(d.y,0.0), s = max(dot(d,uSun),0.0);
   vec3 c = mix(uHor,uZen,1.0-exp(-y*3.6));
@@ -91,6 +97,8 @@ vec3 ground(vec2 p, vec4 l, float up){
   float n = texture2D(uN,p/170.0).r, m = texture2D(uN,p/23.0).g, f = texture2D(uN,p/5.0).a;
   vec3 g = mix(vec3(0.085,0.20,0.022),vec3(0.27,0.36,0.045),smoothstep(0.25,0.75,n));
   g = mix(g,vec3(0.42,0.40,0.09),smoothstep(0.55,0.9,m)*0.45);
+  vec3 dry = mix(vec3(0.24,0.185,0.125),vec3(0.40,0.315,0.215),smoothstep(0.2,0.8,n*0.6+f*0.4)); dry *= 1.0-0.4*smoothstep(0.045,0.0,abs(texture2D(uN,p/13.0).r-0.5)); // 갈라진 마른 땅
+  g = mix(dry,g,alive(p));
   float ry = l.r + (n-0.5)*9.0; vec2 rq = vec2((p.x+p.y)*0.6,ry*1.3); float rf = texture2D(uN,rq/13.0).a*0.5 + texture2D(uN,vec2(rq.x*0.25,ry*2.2)/17.0).g*0.5; rf = mix(texture2D(uN,p/11.0).a*0.6+texture2D(uN,p/29.0).g*0.4,rf,smoothstep(0.78,0.45,up));
   vec3 rock = mix(vec3(0.16,0.145,0.14),vec3(0.46,0.42,0.37),smoothstep(0.2,0.8,rf)); rock = mix(rock,rock*vec3(1.12,0.95,0.80),smoothstep(0.4,0.7,m));
   vec3 sand = mix(vec3(0.62,0.48,0.29),vec3(0.80,0.66,0.44),f);
@@ -193,6 +201,7 @@ export function buildLand(scene, solids) {
         vec3 r = reflect(v,n); r.y = abs(r.y);
         float day = clamp(dot(uHor,vec3(0.4)),0.15,1.0);
         vec3 body = mix(vec3(0.10,0.52,0.47),vec3(0.008,0.12,0.22),1.0-exp(-dep*0.32))*day*cloudShade(p);
+        body = mix(body,vec3(0.17,0.145,0.075)*day,(1.0-alive(p))*smoothstep(290.0,230.0,length(p))*0.85);
         vec3 c = mix(body,skyCol(r)*0.95,fr*0.9);
         c += uSunC*pow(max(dot(r,uSun),0.0),260.0)*5.0;
         float shore = dep + (texture2D(uN,p/9.0+uT*0.01).g-0.5)*0.7;
@@ -218,8 +227,8 @@ export function buildLand(scene, solids) {
         .replace('#include <begin_vertex>', `
           const float S = ${S.toFixed(1)};
           vec2 w = S*(aO.xy + floor(uC/S - aO.xy + 0.5)); vec4 ld = landAt(w);
-          float d = distance(w,cameraPosition.xz), edge = 1.0-smoothstep(S*0.36,S*0.5,distance(w,uC)), nn = texture2D(uN,w/31.0).g;
-          float ht = ${height.toFixed(2)}*(0.45+nn*0.75+aO.z*0.45)*edge*step(aO.w*0.98+0.01,ld.g)*smoothstep(1.2,2.6,ld.r);
+          float d = distance(w,cameraPosition.xz), edge = 1.0-smoothstep(S*0.36,S*0.5,distance(w,uC)), nn = texture2D(uN,w/31.0).g, al = alive(w);
+          float ht = ${height.toFixed(2)}*(0.45+nn*0.75+aO.z*0.45)*edge*mix(0.5,1.0,al)*step(aO.w*0.98+0.01,ld.g*mix(0.22,1.0,al))*smoothstep(1.2,2.6,ld.r);
           float a = aO.z*37.0, wd = ${width.toFixed(3)}*(1.0+d*0.022);
           float gust = texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r, wave = smoothstep(0.42,0.8,gust);
           vec2 lean = vec2(0.86,0.5)*(0.10+wave*0.75+sin(uT*3.1+aO.w*20.0+w.x)*0.06) + vec2(cos(a),sin(a))*0.28;
@@ -229,7 +238,7 @@ export function buildLand(scene, solids) {
           transformed.xz += lean*ht*t*t;
           vTip = t; vPulse = pulseAt(w);
           float cs = cloudShade(w);
-          vC = ground(w,vec4(ld.r+2.0,ld.g,ld.b*0.3,ld.a),1.0)*ld.a*cs*mix(0.42,1.55,t)*(0.86+aO.z*0.3) + vec3(0.30,0.32,0.10)*wave*t*t*cs*0.55;`);
+          vC = ground(w,vec4(ld.r+2.0,ld.g,ld.b*0.3,ld.a),1.0)*ld.a*cs*mix(0.42,1.55,t)*(0.86+aO.z*0.3) + vec3(0.30,0.32,0.10)*wave*t*t*cs*0.55*al;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vTip,vPulse;').replace('#include <color_fragment>', 'diffuseColor.rgb = vC;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz); vec3 nonPerturbedNormal = normal;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vC*uSunC*pow(max(dot(normalize(vRay),uSun),0.0),5.0)*vTip*0.55 + vec3(1.0,0.75,0.3)*vPulse*vTip*1.1;');
@@ -247,7 +256,7 @@ export function buildLand(scene, solids) {
       s.uniforms.uC = uC;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aO; uniform vec2 uC; varying vec3 vC;').replace('#include <begin_vertex>', `
         const float S = ${S.toFixed(1)}; vec2 w = S*(aO.xy + floor(uC/S - aO.xy + 0.5)); vec4 ld = landAt(w);
-        float bed = smoothstep(0.52,0.66,texture2D(uN,w/64.0+0.37).g), on = step(aO.w,ld.g*(bed+0.05))*(1.0-smoothstep(S*0.38,S*0.5,distance(w,uC)))*step(2.4,ld.r), gust = smoothstep(0.42,0.8,texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r);
+        float bed = smoothstep(0.52,0.66,texture2D(uN,w/64.0+0.37).g), on = step(aO.w+0.001,ld.g*(bed+0.05)*alive(w))*(1.0-smoothstep(S*0.38,S*0.5,distance(w,uC)))*step(2.4,ld.r), gust = smoothstep(0.42,0.8,texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r);
         float sz = 0.105*(0.7+aO.z*0.7)*(1.0+distance(w,cameraPosition.xz)*0.012)*on;
         vec3 transformed = vec3(w.x,ld.r+(0.42+aO.z*0.34)*on,w.y) + position*sz; transformed.xz += vec2(0.86,0.5)*gust*0.22;
         float h = texture2D(uN,w/150.0+0.6).r*3.0 + aO.z*0.8;
@@ -277,7 +286,7 @@ export function buildLand(scene, solids) {
     const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + ridge(x * 1.3 + 9, y * 1.3 + z * 1.1 + 9) * 0.55; p.setXYZ(i, x * k * 1.2, y * k * 0.85, z * k); } g.computeVertexNormals();
     place(g, env(new THREE.MeshStandardMaterial({color: '#8d857a', roughness: 1, flatShading: true}), 'rock', s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ; varying float vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = (instanceMatrix*vec4(position,1.0)).xyz; vU = normalize(mat3(instanceMatrix)*normal).y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ; varying float vU;').replace('#include <color_fragment>', 'float rn = texture2D(uN,vQ.xz/4.0+vQ.y*0.21).a; diffuseColor.rgb *= 0.6+rn*0.7; diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.16,0.25,0.04),smoothstep(0.45,0.8,vU+(rn-0.5)*0.7)*0.85);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ; varying float vU;').replace('#include <color_fragment>', 'float rn = texture2D(uN,vQ.xz/4.0+vQ.y*0.21).a; diffuseColor.rgb *= 0.6+rn*0.7; diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.16,0.25,0.04),smoothstep(0.45,0.8,vU+(rn-0.5)*0.7)*0.85*alive(vQ.xz));');
     }), rocks);
   }
   return {sky, meadow, trees};
@@ -288,12 +297,15 @@ const canvasTex = (n, draw, srgb = true) => { const c = document.createElement('
 export {canvasTex};
 function BARK() { return canvasTex(128, (g, n) => { g.fillStyle = '#d8cfc4'; g.fillRect(0, 0, n, n); for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${40 + rnd() * 60},${30 + rnd() * 40},25,${0.2 + rnd() * 0.4})`; g.lineWidth = 1 + rnd() * 3; const x = rnd() * n; g.beginPath(); g.moveTo(x, rnd() * n); g.lineTo(x + rnd() * 8 - 4, rnd() * n); g.stroke(); } }); }
 const leafTex = canvasTex(256, (g, n) => { for (let i = 0; i < 85; i++) { const a = rnd() * 6.3, r = Math.sqrt(rnd()) * n * 0.39, l = 150 + rnd() * 105; g.save(); g.translate(n / 2 + Math.cos(a) * r, n / 2 + Math.sin(a) * r); g.rotate(rnd() * 6.3); g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.ellipse(0, 0, 17, 8, 0, 0, 7); g.fill(); g.restore(); } });
+// 황폐한 땅의 나무: 잎 카드 대부분을 한 점으로 접어 앙상한 가지만 남김
+const WILT = 'float al = 1.0;\n#ifdef USE_INSTANCING\nal = alive(instanceMatrix[3].xz); if(fract(sin(float(gl_VertexID/4)*12.9898+instanceMatrix[3].x)*43758.5453) > 0.05+0.96*al) transformed = vec3(0.0,1.0,0.0);\n#endif\n';
 const SWAY = 'transformed.xz += vec2(0.86,0.5)*sin(uT*1.6+transformed.y*0.5+transformed.x*0.8+instanceMatrix[3].x*0.2)*0.035*transformed.y*smoothstep(1.0,4.0,transformed.y);';
 export const leafDepth = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide});
+leafDepth.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WILT); };
 export function leafMat(color, glow = 0) {
   return env(new THREE.MeshLambertMaterial({color, map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide}), 'leaf' + glow, s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aD; varying float vD;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aD;\n#ifdef USE_INSTANCING\n' + SWAY + '\n#endif');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aD; varying float vD,vAl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = aD;\n#ifdef USE_INSTANCING\n' + SWAY + '\n#endif\n' + WILT + 'vAl = al;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD,vAl;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.27,0.17,0.085)*(0.5+dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))),diffuseColor.rgb,vAl);').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= mix(0.34,1.12,vD); totalEmissiveRadiance = diffuseColor.rgb*uSunC*pow(max(dot(normalize(vRay),uSun),0.0),4.0)*0.32 + diffuseColor.rgb*${glow.toFixed(2)}*(0.35+uGlow);`);
   });
 }
