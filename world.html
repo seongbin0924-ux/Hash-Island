@@ -10,7 +10,7 @@
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#20332f;color:#fff;font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:3px solid #ffd87a;outline-offset:3px}
 b,h1,h2,#ask,#seed,#queue i,#compass span{font-family:"Gowun Batang",serif;font-weight:700}
 #loading{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:10px;text-align:center;padding:24px;background:#20332f;transition:opacity .9s}#loading.gone{opacity:0;pointer-events:none}
@@ -26,7 +26,7 @@ b,h1,h2,#ask,#seed,#queue i,#compass span{font-family:"Gowun Batang",serif;font-
 #dock{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);display:flex;gap:16px;align-items:center;padding:12px 24px 12px 14px;border-radius:20px;background:rgba(18,32,28,.62);pointer-events:none}
 #dock.in{animation:in .5s}@keyframes in{from{opacity:0;transform:translate(-50%,10px)}}
 #seed{flex:none;width:58px;height:58px;border-radius:15px;display:grid;place-items:center;font-size:27px;background:#ffd05e;color:#3b2a10}
-#dock p{margin:0}#ask{font-size:20px;line-height:1.35}#sub{color:#e3ebe4;font-size:15px}#sub.no{color:#ffc2ae}
+#dock p{margin:0;word-break:keep-all}#ask{font-size:20px;line-height:1.35}#sub{color:#e3ebe4;font-size:15px}#sub.no{color:#ffc2ae}
 #queue{display:flex;gap:6px;margin-top:4px;align-items:center;font-size:13px;color:#cfdcd2}#queue i{font-style:normal;opacity:.55}#queue i.on{opacity:1;color:#ffd05e}#queue i.ok{opacity:1;color:#a5e6ae}
 .steps{margin-left:8px}
 #end{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,calc(100% - 32px));padding:20px 26px;border-radius:22px;background:rgba(18,32,28,.74)}
@@ -41,7 +41,7 @@ b,h1,h2,#ask,#seed,#queue i,#compass span{font-family:"Gowun Batang",serif;font-
 <body>
 <canvas id="c" aria-label="너구리가 돌아다니는 넓은 섬"></canvas>
 <div id="tags"></div><div id="compass" aria-hidden="true"></div>
-<button id="mute">소리 끄기</button>
+<button id="mute" title="M 키로도 켜고 꺼요">소리 끄기</button>
 <section id="dock"><div id="seed" aria-label="씨앗 번호"></div><div><p id="ask"></p><p id="sub" aria-live="polite"></p><div id="queue-row" style="display:flex"><div id="queue"></div><span class="steps" style="font-size:13px;color:#cfdcd2;margin-top:4px">들른 마을 <b id="steps">0</b></span></div></div></section>
 <section id="end" hidden><h2>메말랐던 섬이 다시 살아났어요</h2><p id="result"></p><button id="stay">섬 더 돌아다니기</button><button id="again" class="alt">처음부터 다시</button></section>
 <button id="jump">뛰기</button><div id="stick"><i></i></div>
