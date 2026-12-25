@@ -18,6 +18,7 @@ export const sector = (x, z) => Math.hypot(x, z) < 240 ? HUB : ((Math.round((Mat
 export const coast = (k, a) => isles[k].R * (1 + 0.09 * Math.sin(3 * a + k) + 0.055 * Math.sin(5 * a + 2 * k) + 0.03 * Math.sin(9 * a + 3 * k) + 0.012 * Math.sin(23 * a));
 // 섬 가장자리까지 남은 거리. 0보다 작으면 섬 밖(하늘)
 export function edge(x, z) { const k = sector(x, z), s = isles[k]; return coast(k, Math.atan2(z - s.z, x - s.x)) - Math.hypot(x - s.x, z - s.z); }
+export const lifeAt = (x, z) => { const k = sector(x, z); return Math.hypot(x - isles[k].x, z - isles[k].z) < U.uLife.value[k] - 10; }; // 셰이더 alive()와 같은 기준
 export const isleAt = (x, z) => edge(x, z) > 0 ? sector(x, z) : -1;
 
 // ---------- 잡음 ----------
@@ -126,12 +127,15 @@ const FEEL = [V4(0.5, 1, 0, 0.3), V4(1, 0, 0, 0.55), V4(0.9, 0, 0, 0.8), V4(1.25
 export const U = {
   uT: {value: 0}, uSun: {value: new THREE.Vector3(0, 1, 0)}, uSunC: {value: new THREE.Color()}, uZen: {value: new THREE.Color()}, uMid: {value: new THREE.Color()}, uHor: {value: new THREE.Color()},
   uH: {value: landTex}, uN: {value: noiseTex}, uHero: {value: new THREE.Vector3(0, -99, 0)}, uPulse: {value: new THREE.Vector4()}, uGlow: {value: 0}, uStar: {value: 0},
+  uLife: {value: Array(8).fill(999)}, uIso: {value: isles.map(s => new THREE.Vector2(s.x, s.z))}, // 섬마다 살아난 반지름(m)과 섬 가운데
   uGA: {value: SOIL.map(s => s[0])}, uGB: {value: SOIL.map(s => s[1])}, uGC: {value: SOIL.map(s => s[2])}, uGR: {value: SOIL.map(s => s[3])}, uGP: {value: FEEL},
 };
 export const COMMON = `
 uniform float uT,uGlow,uStar; uniform vec3 uSun,uSunC,uZen,uMid,uHor,uHero; uniform sampler2D uH,uN; uniform vec4 uPulse;
-uniform vec3 uGA[8],uGB[8],uGC[8],uGR[8]; uniform vec4 uGP[8];
+uniform vec3 uGA[8],uGB[8],uGC[8],uGR[8]; uniform vec4 uGP[8]; uniform float uLife[8]; uniform vec2 uIso[8];
 int isle(vec2 p){ if(length(p)<240.0) return 7; return int(mod(floor((atan(p.y,p.x)+1.5707963)/0.8975979+0.5)+7.0,7.0)); }
+// 살아난 정도: 0 = 편지가 끊겨 색을 잃은 땅, 1 = 살아난 땅
+float alive(vec2 p){ int k = isle(p); float r = uLife[k]; if(r>900.0) return 1.0; return 1.0-smoothstep(r-12.0,r,distance(p,uIso[k])+texture2D(uN,p/40.0).g*9.0); }
 vec3 skyCol(vec3 d){
   float y = max(d.y,0.0), s = max(dot(d,uSun),0.0);
   vec3 c = mix(uHor,uMid,smoothstep(0.0,0.26,y)); c = mix(c,uZen,smoothstep(0.14,0.85,y));
@@ -158,6 +162,7 @@ vec3 ground(vec2 p, vec4 l, float up){
 float pulseAt(vec2 p){ float d = (distance(p,uPulse.xy)-uPulse.z)/3.0; return uPulse.w*exp(-d*d); }
 `;
 // 재질에 공용 값과 "먼 곳은 하늘빛으로 물드는" 공기 원근을 넣음. edit(s)로 셰이더를 더 고칠 수 있음.
+// 살아나지 않은 섬 위에서는 잿빛으로 바랜다. 등장인물처럼 늘 제 색인 것은 defines에 SOUL을 넣는다
 // ground: true면 땅에 닿는 쪽이 살짝 어두워져서 물건이 떠 보이지 않음
 export function env(mat, key = '', edit, contact = false) {
   mat.onBeforeCompile = s => {
@@ -165,6 +170,9 @@ export function env(mat, key = '', edit, contact = false) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON + 'varying vec3 vRay;').replace('#include <fog_vertex>', 'vRay = (vec4(mvPosition.xyz,0.0)*viewMatrix).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + 'varying vec3 vRay;').replace('#include <fog_fragment>', `
       ${contact ? 'vec3 wq = cameraPosition+vRay; gl_FragColor.rgb *= mix(0.62,1.0,smoothstep(-0.2,1.5,wq.y-landAt(wq.xz).r));' : ''}
+      #ifndef SOUL
+      { float lf = alive(cameraPosition.xz+vRay.xz), lu = dot(gl_FragColor.rgb,vec3(0.30,0.59,0.11)); gl_FragColor.rgb = mix(mix(lu*vec3(0.90,0.83,0.82),gl_FragColor.rgb,0.12)*0.66,gl_FragColor.rgb,lf); }
+      #endif
       float fd = length(vRay); vec3 fr = vRay/fd;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, airCol(fr), airAmt(fd));
       gl_FragColor.rgb = any(isnan(gl_FragColor.rgb)) ? vec3(0.2) : clamp(gl_FragColor.rgb,0.0,14.0);`);

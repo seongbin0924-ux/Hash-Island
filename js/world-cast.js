@@ -1,9 +1,10 @@
 // 등장인물: 배달부 너구리(털은 얇은 껍질을 겹쳐 표현, 종이 날개), 하늘 섬 사람들, 강아지, 종이학, 새
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {env, canvasTex, rnd} from './world-map.js';
+import {env as worldEnv, canvasTex, rnd} from './world-map.js';
 import {box, cyl, ball, cone, TEX} from './world-build.js';
 
+const env = (m, ...a) => { m.defines = {...m.defines, SOUL: ''}; return worldEnv(m, ...a); }; // 사람과 편지는 잿빛 섬에서도 제 색
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const SM = (c, o) => env(new THREE.MeshStandardMaterial({color: c, roughness: 0.8, ...o}), 'b0');
 const S = ball(1, 28), s16 = ball(1, 18);

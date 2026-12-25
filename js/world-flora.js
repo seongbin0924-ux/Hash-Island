@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {HUB, U, COMMON, H, isles, ponds, stream, spots, coast, edge, sector, isleAt, slope, roadGap, stamp, shade, bakeLand, env, canvasTex, noise, fbm, ridge, rnd} from './world-map.js';
+import {sproutWood, sproutLeaf, growHead, growBody, growDepth} from './world-bloom.js';
 
 const {lerp, smoothstep, clamp} = THREE.MathUtils;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -21,19 +22,30 @@ leafTex.frond = canvasTex(256, (g, n) => { // 야자·바나나·고사리 잎�
   g.strokeStyle = '#dcdcdc'; g.lineWidth = 6; g.beginPath(); g.moveTo(n / 2, n); g.lineTo(n / 2, 16); g.stroke();
 });
 const depthOf = {}; // 그림자도 잎 모양대로
-const leafDepth = k => depthOf[k] ??= new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafTex[k], alphaTest: 0.5, side: THREE.DoubleSide});
-export function leafMat(kind, color = '#fff', {glow = 0, snow = 0, sway = 1} = {}) {
-  return env(new THREE.MeshLambertMaterial({color, map: leafTex[kind], alphaTest: 0.5, side: THREE.DoubleSide}), `leaf${glow}|${snow}|${sway}`, s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aD; varying float vD,vUp;').replace('#include <begin_vertex>', `#include <begin_vertex>
+const CARD = /^(broad|blossom|maple|ginkgo|needle)$/;
+// 색을 잃은 섬의 나무: 잎 카드 대부분이 떨어져 있고(살아나면 한 장씩 돋음), 야자·고사리 잎은 축 처짐
+const wither = k => CARD.test(k) ? `if(fract(sin(float(gl_VertexID/4)*12.9898+instanceMatrix[3].x)*43758.5453) > ${k === 'needle' ? '0.42' : '0.13'}+alive(instanceMatrix[3].xz)) transformed = vec3(0.0);`
+  : k === 'frond' ? '{ float df = 1.0-alive(instanceMatrix[3].xz), dr = length(transformed.xz); transformed.y -= df*dr*0.75; transformed.xz *= 1.0-df*0.42; }' : '';
+const leafDepth = k => depthOf[k] ??= (() => {
+  const m = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafTex[k], alphaTest: 0.5, side: THREE.DoubleSide});
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON).replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + wither(k) + '\n#endif'); };
+  m.customProgramCacheKey = () => 'leafdepth' + k; return m;
+})();
+export function leafMat(kind, color = '#fff', {glow = 0, snow = 0, sway = 1, grow = null} = {}) { // grow: 자라는 큰 나무의 uGrow
+  return env(new THREE.MeshLambertMaterial({color, map: leafTex[kind], alphaTest: 0.5, side: THREE.DoubleSide}), `leaf${glow}|${snow}|${sway}|${!!grow}|${kind === 'needle' ? 2 : kind === 'frond' ? 1 : 0}`, s => {
+    if (grow) s.uniforms.uGrow = grow;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aD; varying float vD,vUp;' + (grow ? growHead : '')).replace('#include <begin_vertex>', `#include <begin_vertex>
       vD = aD; vUp = normal.y;
       #ifdef USE_INSTANCING
       transformed.xz += vec2(0.86,0.5)*sin(uT*1.6+transformed.y*0.5+transformed.x*0.8+instanceMatrix[3].x*0.2)*${(0.035 * sway).toFixed(3)}*transformed.y*smoothstep(0.6,4.0,transformed.y);
+      ${sway ? wither(kind) : ''}
       #else
       transformed.xz += vec2(0.86,0.5)*sin(uT*1.1+transformed.y*0.4+transformed.x*0.6)*0.06*smoothstep(3.0,9.0,transformed.y);
-      #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD,vUp;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      #endif
+      ${grow ? growBody(false) : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD,vUp;' + (grow ? 'varying float vNew;' : '')).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= mix(0.36,1.15,vD); diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.90,0.94,1.0),smoothstep(0.15,0.7,vUp+vD*0.25)*${snow.toFixed(2)});
-        totalEmissiveRadiance = diffuseColor.rgb*uSunC*pow(max(dot(normalize(vRay),uSun),0.0),4.0)*0.42 + diffuseColor.rgb*${glow.toFixed(2)}*(0.30+uGlow);`);
+        totalEmissiveRadiance = diffuseColor.rgb*uSunC*pow(max(dot(normalize(vRay),uSun),0.0),4.0)*0.42 + diffuseColor.rgb*${glow.toFixed(2)}*(0.30+uGlow);${grow ? 'totalEmissiveRadiance += (diffuseColor.rgb*0.75+vec3(0.10,0.07,0.03))*vNew;' : ''}`);
   });
 }
 // 잎 뭉치: 구 표면에 잎 카드를 흩뿌리고, 법선은 구 바깥쪽으로 둬서 폭신하게 보이게 함. balls: [x, y, z, 반지름, 납작함]
@@ -152,7 +164,8 @@ export function buildFlora(scene, solids, islets) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
       .replace('#include <color_fragment>', `vec4 ld = landAt(vP.xz); float hx = landAt(vP.xz+vec2(1.0,0.0)).r-landAt(vP.xz-vec2(1.0,0.0)).r, hz = landAt(vP.xz+vec2(0.0,1.0)).r-landAt(vP.xz-vec2(0.0,1.0)).r; vec3 gn = abs(hx)+abs(hz)>16.0 ? vec3(0.0,1.0,0.0) : normalize(vec3(-hx*0.5,1.0,-hz*0.5));
-        diffuseColor.rgb = ground(vP.xz,ld,gn.y)*ld.a*cloudShade(vP.xz);`)
+        diffuseColor.rgb = ground(vP.xz,ld,gn.y)*ld.a*cloudShade(vP.xz);
+        diffuseColor.rgb *= 1.0-0.42*(1.0-alive(vP.xz))*smoothstep(0.90,1.0,1.0-abs(texture2D(uN,vP.xz/21.0).g*2.0-1.0))*smoothstep(0.75,0.95,gn.y); // 메마른 땅의 금`)
       .replace('#include <normal_fragment_begin>', `vec3 vv = normalize(vViewPosition);
         { float k = smoothstep(0.86,0.6,gn.y)*1.7+0.35; vec2 q = mix(vec2((vP.x+vP.z)*0.6,vP.y*1.2)/16.0,vP.xz/14.0,smoothstep(0.55,0.85,gn.y)); float e = 0.006;
           float a0 = texture2D(uN,q).r+texture2D(uN,q*3.1).a*0.4, ax = texture2D(uN,q+vec2(e,0.0)).r+texture2D(uN,(q+vec2(e,0.0))*3.1).a*0.4, az = texture2D(uN,q+vec2(0.0,e)).r+texture2D(uN,(q+vec2(0.0,e))*3.1).a*0.4;
@@ -207,6 +220,7 @@ export function buildFlora(scene, solids, islets) {
         vec3 c = mix(body,skyCol(r),clamp(fr*0.9+0.12,0.0,1.0)) + uSunC*pow(max(dot(r,uSun),0.0),260.0)*5.0;
         float shore = dep+(texture2D(uN,p/9.0+uT*0.01).g-0.5)*0.5, foam = smoothstep(0.30,0.03,shore)+smoothstep(0.08,0.0,abs(shore-0.55-sin(uT*0.8+p.x*0.2)*0.16))*0.45;
         c = mix(c,uSunC*0.3+uHor*0.6,clamp(foam,0.0,1.0)*0.7);
+        c = mix(dot(c,vec3(0.3,0.59,0.11))*vec3(0.62,0.58,0.55),c,alive(p));
         c = mix(c,airCol(v),airAmt(dist)); gl_FragColor = vec4(c,clamp(0.40+dep*0.5+fr+foam,0.0,1.0));
       }`});
   const fallMat = new THREE.ShaderMaterial({uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -216,7 +230,7 @@ export function buildFlora(scene, solids, islets) {
         float a = texture2D(uN,vec2(f.x*0.55,t*0.32-uT*0.20)).r, b = texture2D(uN,vec2(f.x*2.1+0.3,t*0.55-uT*0.36)).a, c0 = texture2D(uN,vec2(f.x*5.0,t*0.7-uT*0.46)).b;
         float s = a*0.45+b*0.4+c0*0.15, e = 1.0-pow(abs(f.x*2.0-1.0),3.0);
         vec3 c = mix(mix(uMid,vec3(0.40,0.66,0.78),0.55)*0.85,uSunC*0.62+uHor*0.62,smoothstep(0.32,0.72,s)); c = mix(c,airCol(v),airAmt(dist));
-        gl_FragColor = vec4(c,clamp(e*smoothstep(0.16+f.y*0.34,0.62+f.y*0.22,s+0.18)*1.15,0.0,0.92)*(1.0-smoothstep(0.55,1.0,f.y))*smoothstep(0.0,0.02,f.y+0.02)); }`});
+        gl_FragColor = vec4(c,clamp(e*smoothstep(0.16+f.y*0.34,0.62+f.y*0.22,s+0.18)*1.15,0.0,0.92)*(1.0-smoothstep(0.55,1.0,f.y))*smoothstep(0.0,0.02,f.y+0.02)*alive(w.xz)); }`});
   const wet = [], falls = [];
   ponds.forEach(p => {
     wet.push(new THREE.CircleGeometry(p.r + 7, 48).rotateX(-Math.PI / 2).translate(p.x, p.y, p.z)); if (!p.fall) return;
@@ -247,7 +261,7 @@ export function buildFlora(scene, solids, islets) {
           const float S = ${S.toFixed(1)};
           vec2 w = S*(aO.xy + floor(uC/S - aO.xy + 0.5)); vec4 ld = landAt(w); vec4 fe = uGP[isle(w)];
           float d = distance(w,cameraPosition.xz), rim = 1.0-smoothstep(S*0.36,S*0.5,distance(w,uC)), nn = texture2D(uN,w/31.0).g;
-          float ht = ${height.toFixed(2)}*(0.45+nn*0.75+aO.z*0.45)*rim*step(aO.w*0.98+0.01,ld.g)*fe.x;
+          float ht = ${height.toFixed(2)}*(0.45+nn*0.75+aO.z*0.45)*rim*step(aO.w*0.98+0.01,ld.g)*fe.x*mix(0.34,1.0,alive(w));
           float a = aO.z*37.0, wd = ${width.toFixed(3)}*(1.0+d*0.022);
           float gust = texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r, wave = smoothstep(0.42,0.8,gust);
           vec2 lean = vec2(0.86,0.5)*(0.10+wave*0.75+sin(uT*3.1+aO.w*20.0+w.x)*0.06) + vec2(cos(a),sin(a))*0.28;
@@ -271,7 +285,7 @@ export function buildFlora(scene, solids, islets) {
       Object.assign(s.uniforms, {uC, uFA: {value: fA}, uFB: {value: fB}});
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aO; uniform vec2 uC; uniform vec3 uFA[8],uFB[8]; varying vec3 vC;').replace('#include <begin_vertex>', `
         const float S = ${S.toFixed(1)}; vec2 w = S*(aO.xy + floor(uC/S - aO.xy + 0.5)); vec4 ld = landAt(w); int k = isle(w);
-        float bed = smoothstep(0.48,0.64,texture2D(uN,w/64.0+0.37).g), on = step(aO.w,ld.g*(bed+0.05))*(1.0-smoothstep(S*0.38,S*0.5,distance(w,uC))), gust = smoothstep(0.42,0.8,texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r);
+        float bed = smoothstep(0.48,0.64,texture2D(uN,w/64.0+0.37).g), on = step(aO.w,ld.g*(bed+0.05))*(1.0-smoothstep(S*0.38,S*0.5,distance(w,uC)))*alive(w), gust = smoothstep(0.42,0.8,texture2D(uN,w/88.0-uT*vec2(0.030,0.018)).r);
         float sz = 0.105*(0.7+aO.z*0.7)*(1.0+distance(w,cameraPosition.xz)*0.012)*on;
         vec3 transformed = vec3(w.x,ld.r+(0.36+aO.z*0.34)*on*uGP[k].x,w.y) + position*sz; transformed.xz += vec2(0.86,0.5)*gust*0.22;
         vec3 c = texture2D(uN,w/90.0+0.6).r+aO.z*0.4 > 0.72 ? uFA[k] : uFB[k];
@@ -319,18 +333,19 @@ export function buildGiants(scene) {
     () => [trunkGeo(12, 1.05, 1.45), '#6a4a45', crownGeo([...round(16, 5.6, 0.72), [7.4, 12.4, 3.2, 3, 0.6], [-7, 12.8, -3, 3.1, 0.6]], 84, 3.0), 'blossom', '#ffa9c4', {glow: 0.26}],
     () => [trunkGeo(12.5, 1.05, 1.1), '#5e4335', crownGeo(round(16.4, 5.4, 0.9), 88, 2.9), 'maple', '#f0521f', {glow: 0.24}],
     () => [baobabTrunk(15, 3.0), '#b58a6e', baobabCrown(15, 74, 3.0), 'broad', '#a3a840', {glow: 0.16}],
-    () => [mergeGeometries(palmAt.map(([x, z, h, a]) => palmTrunk(h, 0.5).rotateY(a).translate(x, 0, z))), '#a77f5b', mergeGeometries(palmAt.map(([x, z, h, a]) => frondGeo(17, 7.2, 2.3, 0.85, 0.85, [h * 0.05, h, h * 0.05], 0).rotateY(a).translate(x, 0, z))), 'frond', '#83b04a', {glow: 0.14}],
+    () => [mergeGeometries(palmAt.map(([x, z, h, a]) => sproutWood(palmTrunk(h, 0.5).rotateY(a).translate(x, 0, z), x, z))), '#a77f5b', mergeGeometries(palmAt.map(([x, z, h, a]) => frondGeo(17, 7.2, 2.3, 0.85, 0.85, [h * 0.05, h, h * 0.05], 0).rotateY(a).translate(x, 0, z))), 'frond', '#83b04a', {glow: 0.14}],
     () => [banyanTrunk(13, 1.35), '#5a4a3a', crownGeo([...round(16.5, 6.2, 0.62), [8.6, 13.6, -2, 3.4, 0.6], [-8.4, 13.8, 2.4, 3.4, 0.6]], 88, 3.4), 'broad', '#3f9a3c', {glow: 0.18}],
     () => [trunkGeo(16, 1.1, 0.8), '#75604c', crownGeo([[0, 11.5, 0, 5.6], [3, 14.8, 1, 4.4], [-2.8, 15.2, -1, 4.4], [0.4, 18.6, 0.6, 4.2], [-0.4, 14.5, -3.2, 4], [0, 22.4, 0, 2.9], [0.6, 13.2, 3.6, 3.8]], 88, 2.8), 'ginkgo', '#ffc91a', {glow: 0.26}],
   ];
   return MAKE.map((f, i) => {
-    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), g = new THREE.Group(); g.position.set(s.x, H(s.x, s.z), s.z); g.visible = false; scene.add(g);
-    const t = new THREE.Mesh(tg, barkMat(tc)), c = new THREE.Mesh(cg, leafMat(kind, cc, o)); c.customDepthMaterial = leafDepth(kind);
-    for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); }
+    const s = isles[i], [tg, tc, cg, kind, cc, o] = f(), g = new THREE.Group(), u = {value: 0}; g.position.set(s.x, H(s.x, s.z), s.z); g.visible = false; scene.add(g); if (!tg.attributes.aS) sproutWood(tg); sproutLeaf(cg, kind === 'frond' ? 24 : 4, kind === 'frond');
+    const bark = env(new THREE.MeshStandardMaterial({color: tc, roughness: 1, map: BARK, bumpMap: BARK, bumpScale: 3}), 'stdgrow', q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\n' + growHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + growBody(true)); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNew;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vec3(1.0,0.56,0.22)*vNew*0.30;'); }, true);
+    const t = new THREE.Mesh(tg, bark), c = new THREE.Mesh(cg, leafMat(kind, cc, {...o, grow: u})); t.customDepthMaterial = growDepth(u, true); c.customDepthMaterial = growDepth(u, false, leafTex[kind]);
+    for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; g.add(m); } // SOUL: 자라는 동안에도 제 색
     // 가지에 걸린 작은 등불
     const P = [], n = i === 4 ? 26 : 46; for (let k = 0; k < n; k++) { const q = Math.floor(rnd() * cg.attributes.position.count); P.push(new THREE.SphereGeometry(0.17, 8, 6).translate(cg.attributes.position.getX(q) * 1.02, cg.attributes.position.getY(q) - 0.7, cg.attributes.position.getZ(q) * 1.02)); }
     const bulbs = new THREE.Mesh(mergeGeometries(P), new THREE.MeshBasicMaterial({color: '#ffd9a0'})); g.add(bulbs);
     const l = new THREE.PointLight(TINT[i], 0, 40, 1.4); l.position.y = 8; g.add(l);
-    return {g, l, bulbs, size: 0};
+    cg.computeBoundingBox(); return {g, l, bulbs, u, top: cg.boundingBox.max.y, size: 0}; // size 0→1: 자란 정도
   });
 }

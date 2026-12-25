@@ -16,7 +16,7 @@ const LIGHT = [
   [5, -84, C(3.5, 1.45, 1.05), C(0.11, 0.12, 0.42), C(0.47, 0.24, 0.52), C(0.84, 0.33, 0.38), C(0.60, 0.50, 0.94), C(0.36, 0.24, 0.34), 0.85, 0.45],
   [24, -118, C(0.95, 1.15, 2.0), C(0.025, 0.045, 0.19), C(0.09, 0.09, 0.31), C(0.35, 0.19, 0.38), C(0.40, 0.46, 0.95), C(0.20, 0.19, 0.34), 1.15, 1],
 ];
-export function setLight(h, {sun, hemi}) {
+export function setLight(h, {sun, hemi}, hush = 0) { // hush: 나무가 솟는 동안 잠깐 별밤처럼 고요해지는 정도
   h = Math.min(h, LIGHT.length - 1.001);
   const i = Math.floor(h), f = h - i, a = LIGHT[i], b = LIGHT[i + 1], el = lerp(a[0], b[0], f) * Math.PI / 180, az = lerp(a[1], b[1], f) * Math.PI / 180;
   U.uSun.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
@@ -24,6 +24,7 @@ export function setLight(h, {sun, hemi}) {
   U.uZen.value.copy(a[3]).lerp(b[3], f); U.uMid.value.copy(a[4]).lerp(b[4], f); U.uHor.value.copy(a[5]).lerp(b[5], f);
   U.uGlow.value = lerp(a[8], b[8], f); U.uStar.value = lerp(a[9], b[9], f);
   sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.5; hemi.color.copy(a[6]).lerp(b[6], f); hemi.groundColor.copy(a[7]).lerp(b[7], f); hemi.intensity = 1.22;
+  if (hush > 0) { const n = LIGHT[LIGHT.length - 1], k = hush * 0.94; U.uZen.value.lerp(n[3], k); U.uMid.value.lerp(n[4], k); U.uHor.value.lerp(n[5], k); U.uSunC.value.lerp(sun.color.clone().copy(n[2]).multiplyScalar(0.33), k); sun.color.lerp(n[2], k); hemi.color.lerp(n[6], k); hemi.groundColor.lerp(n[7], k); U.uGlow.value = lerp(U.uGlow.value, n[8], k); U.uStar.value = lerp(U.uStar.value, n[9], k); }
 }
 
 const DOME = `varying vec3 d;
@@ -129,6 +130,7 @@ export function buildSky(scene) {
   const DRIFT = [ // [색 두 가지, 모양, 크기, 떨어지는 빠르기, 양]
     [C(1, 1, 1), C(0.86, 0.92, 1), 0, 0.10, 1.7, 1], [C(1, 0.66, 0.76), C(1, 0.86, 0.89), 1, 0.17, 0.9, 0.9], [C(0.92, 0.20, 0.05), C(1, 0.52, 0.08), 2, 0.26, 1.0, 0.45], [C(1, 0.85, 0.5), C(1, 0.95, 0.75), 5, 0.13, -0.1, 0.4],
     [C(1, 0.76, 0.52), C(1, 0.88, 0.7), 5, 0.10, 0.1, 0.5], [C(0.75, 1, 0.45), C(1, 0.95, 0.5), 5, 0.20, -0.15, 0.45], [C(1, 0.76, 0.06), C(1, 0.90, 0.25), 3, 0.22, 0.95, 0.6], [C(1, 0.86, 0.92), C(1, 1, 1), 1, 0.14, 0.5, 0.4], [C(1, 0.9, 0.9), C(1, 1, 1), 5, 0.12, 0.05, 0.16],
+    [C(0.42, 0.39, 0.40), C(0.62, 0.58, 0.58), 0, 0.055, 0.35, 0.4], // 색을 잃은 섬: 재 같은 먼지
   ];
   let cur = HUB;
   return {
