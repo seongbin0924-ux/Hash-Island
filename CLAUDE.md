@@ -117,6 +117,10 @@ Chaining b=7, 키 1,4,5,8,15,10,13 → 1번에 1,8,15가 차례로 이어짐. �
     - 자리는 `chainPut()`, 비교 횟수는 `chainFind()`(둘 다 `js/hashing.js`)로만 구함.
     - 파일: `js/world-homes.js`(둘째 날 흐름 전체), `js/world-story2.js`(이웃 이야기·대사), `js/world-annex.js`(부속 섬·다리·문패·종이비행기). 부속 섬이 생기는 섬은 `world-map.js`의 `ANNEX`, 빈집 방향은 `DOOR`.
     - 제목 화면의 "둘째 날: 새 이웃" 또는 첫째 날 엔딩에서 시작. 진행은 `localStorage`의 `hashisland.homes`에 따로 저장.
+  - 섬 넓히기(2026-12-26, 승재 요청): 둘째 날 이웃이 한 명 들어올 때마다 그 섬에 새 땅이 구름에서 솟아 붙고 분수 광장이나 음악 정자, 나무, 마을 줄등·깃발, 열기구가 생긴다(약 14초, Space를 누르고 있으면 빨리). 부속 섬에 들어가는 15번은 땅 대신 부속 섬에 줄등이 걸린다. "섬마다 집 2채" 규칙과 헷갈리지 않게 집은 더 짓지 않는다.
+    - 파일: `js/world-grow.js`(연출 전체), 땅 모양은 `world-map.js`의 `lobes`·`buildLobe()`(방향은 길·연못·전망대·부속 섬을 피해 자동으로 고름), 건물은 `world-build.js`의 `TREAT`, 장면 순서와 카메라는 `world-homes.js`의 `flourish()`.
+  - 그래픽(2026-12-26, 승재 요청 "좀 더 현실적으로"): 흙·바위·모래·눈·나무껍질·나무판·바닥은 CC0 사진 질감(`assets/photo/`, 출처는 그 안의 README). 불러오기는 `js/world-photo.js`, 구석 그늘(AO)과 대화 장면의 배경 흐림은 `js/world-lens.js`. 느린 기기에서는 둘 다 자동으로 꺼진다. 질감을 더할 때도 CC0만 쓴다.
+  - 말풍선은 world.js의 `bubble()`. 카메라가 너구리 뒤에 자리 잡았을 때만 뜨고, 5.5m 안에서 떠서 8.5m 밖에서 사라진다(경계에서 깜박임 방지).
   - 다음 계획: 셋째 날 linear hashing(부속 섬이 생길 때마다 등대 차례가 된 섬이 둘로 갈라짐), 넷째 날 extendible hashing(우체국의 하늘 문이 2배가 됨).
   - 조작: 마우스를 움직이면 시선이 돈다(클릭하면 커서 숨김, Esc 해제, 대화·지도에서는 커서가 돌아옴). F는 화면 아래 버튼(편지 받기, 바람 타고 가기).
   - 진행은 브라우저 `localStorage`의 `hashisland.letters`에 저장. `window.__world`와 `?manual`은 확인·디버깅용.

@@ -4,28 +4,31 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {B, HUB, U, H, isles, spots, angle, env, canvasTex, rnd} from './world-map.js';
 import {TINT, tube} from './world-flora.js';
+import {PHOTO, GRAIN, rub} from './world-photo.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 
 // ---------- 질감 ----------
 const speck = (g, n, k, c, a = 0.16) => { for (let i = 0; i < k; i++) { g.fillStyle = `rgba(${c},${rnd() * a})`; g.beginPath(); g.ellipse(rnd() * n, rnd() * n, 2 + rnd() * 16, 1 + rnd() * 7, rnd() * 3, 0, 7); g.fill(); } };
+// 256으로 그린 무늬를 두 배로 키우고 그 위에 사진 결을 얹음
+const skin = (draw, k, a, size) => canvasTex(512, (g, n) => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d'), 256); g.drawImage(c, 0, 0, n, n); rub(g, n, k, a, size); });
 export const TEX = {
-  wall: canvasTex(256, (g, n) => { g.fillStyle = '#f6eee2'; g.fillRect(0, 0, n, n); g.globalAlpha = 0.35; speck(g, n, 120, '150,120,90'); speck(g, n, 90, '255,255,255'); }),
-  adobe: canvasTex(256, (g, n) => { g.fillStyle = '#efe0cd'; g.fillRect(0, 0, n, n); speck(g, n, 260, '150,100,60', 0.14); speck(g, n, 160, '255,245,225', 0.2); for (let i = 0; i < 220; i++) { g.fillStyle = `rgba(120,80,40,${rnd() * 0.4})`; g.fillRect(rnd() * n, rnd() * n, 2 + rnd() * 6, 1); } }),
-  tile: canvasTex(256, (g, n) => { g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, n, n); for (let y = 0; y < 8; y++) for (let x = -1; x < 8; x++) { const l = 175 + rnd() * 80; g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.roundRect(x * 36 + (y % 2) * 18 + 1, y * 32 - 8, 33, 38, [0, 0, 13, 13]); g.fill(); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x * 36 + (y % 2) * 18, y * 32 - 1, 36, 4); } }),
-  giwa: canvasTex(256, (g, n) => { g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, n, n); for (let x = 0; x < 6; x++) { const X = x * n / 6, w = n / 6, q = g.createLinearGradient(X, 0, X + w, 0); q.addColorStop(0, '#55555a'); q.addColorStop(0.22, '#8e8e94'); q.addColorStop(0.5, '#f2f2f4'); q.addColorStop(0.78, '#8a8a90'); q.addColorStop(1, '#505056'); g.fillStyle = q; g.fillRect(X, 0, w, n); } for (let y = 0; y < 8; y++) { g.fillStyle = 'rgba(20,20,30,.42)'; g.fillRect(0, y * 32, n, 3); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, y * 32 + 3, n, 3); } speck(g, n, 60, '40,50,40'); }),
-  wood: canvasTex(256, (g, n) => { for (let x = 0; x < 4; x++) { const l = rnd() * 25; g.fillStyle = `rgb(${168 + l},${122 + l},${82 + l})`; g.fillRect(x * 64, 0, 62, n); g.fillStyle = '#4a3020'; g.fillRect(x * 64 + 61, 0, 3, n); } for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(70,40,20,${rnd() * 0.3})`; g.beginPath(); const x = rnd() * n; g.moveTo(x, 0); g.bezierCurveTo(x + 5, n / 3, x - 5, n / 1.5, x, n); g.stroke(); } }),
-  straw: canvasTex(256, (g, n) => { g.fillStyle = '#c9b184'; g.fillRect(0, 0, n, n); for (let i = 0; i < 1500; i++) { const l = 130 + rnd() * 125; g.strokeStyle = `rgba(${l},${l * 0.86},${l * 0.6},.7)`; g.lineWidth = 1 + rnd() * 1.6; const x = rnd() * n, y = rnd() * n; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 10 - 5, y + 24 + rnd() * 34); g.stroke(); } for (let y = 0; y < 4; y++) { g.fillStyle = 'rgba(70,45,20,.28)'; g.fillRect(0, y * 64, n, 5); } }),
-  stone: canvasTex(256, (g, n) => { g.fillStyle = '#776d66'; g.fillRect(0, 0, n, n); for (let y = 0; y < 6; y++) for (let x = -1; x < 5; x++) { const l = rnd() * 45, w = 50 + rnd() * 8; g.fillStyle = `rgb(${165 + l},${157 + l},${146 + l})`; g.beginPath(); g.roundRect(x * 58 + (y % 2) * 28 + 3, y * 42.7 + 3, w, 37, 10); g.fill(); } speck(g, n, 120, '60,55,50'); }),
+  wall: skin((g, n) => { g.fillStyle = '#f6eee2'; g.fillRect(0, 0, n, n); g.globalAlpha = 0.35; speck(g, n, 120, '150,120,90'); speck(g, n, 90, '255,255,255'); }, GRAIN.sand, 0.55, 512),
+  adobe: skin((g, n) => { g.fillStyle = '#efe0cd'; g.fillRect(0, 0, n, n); speck(g, n, 260, '150,100,60', 0.14); speck(g, n, 160, '255,245,225', 0.2); for (let i = 0; i < 220; i++) { g.fillStyle = `rgba(120,80,40,${rnd() * 0.4})`; g.fillRect(rnd() * n, rnd() * n, 2 + rnd() * 6, 1); } }, GRAIN.sand, 0.8, 512),
+  tile: skin((g, n) => { g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, n, n); for (let y = 0; y < 8; y++) for (let x = -1; x < 8; x++) { const l = 175 + rnd() * 80; g.fillStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.roundRect(x * 36 + (y % 2) * 18 + 1, y * 32 - 8, 33, 38, [0, 0, 13, 13]); g.fill(); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x * 36 + (y % 2) * 18, y * 32 - 1, 36, 4); } }, GRAIN.rock, 0.75, 256),
+  giwa: skin((g, n) => { g.fillStyle = '#4a4a4e'; g.fillRect(0, 0, n, n); for (let x = 0; x < 6; x++) { const X = x * n / 6, w = n / 6, q = g.createLinearGradient(X, 0, X + w, 0); q.addColorStop(0, '#55555a'); q.addColorStop(0.22, '#8e8e94'); q.addColorStop(0.5, '#f2f2f4'); q.addColorStop(0.78, '#8a8a90'); q.addColorStop(1, '#505056'); g.fillStyle = q; g.fillRect(X, 0, w, n); } for (let y = 0; y < 8; y++) { g.fillStyle = 'rgba(20,20,30,.42)'; g.fillRect(0, y * 32, n, 3); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, y * 32 + 3, n, 3); } speck(g, n, 60, '40,50,40'); }, GRAIN.rock, 0.6, 256),
+  wood: PHOTO.plank, board: PHOTO.floor,
+  straw: skin((g, n) => { g.fillStyle = '#c9b184'; g.fillRect(0, 0, n, n); for (let i = 0; i < 1500; i++) { const l = 130 + rnd() * 125; g.strokeStyle = `rgba(${l},${l * 0.86},${l * 0.6},.7)`; g.lineWidth = 1 + rnd() * 1.6; const x = rnd() * n, y = rnd() * n; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rnd() * 10 - 5, y + 24 + rnd() * 34); g.stroke(); } for (let y = 0; y < 4; y++) { g.fillStyle = 'rgba(70,45,20,.28)'; g.fillRect(0, y * 64, n, 5); } }, GRAIN.soil, 0.7, 256),
+  stone: skin((g, n) => { g.fillStyle = '#776d66'; g.fillRect(0, 0, n, n); for (let y = 0; y < 6; y++) for (let x = -1; x < 5; x++) { const l = rnd() * 45, w = 50 + rnd() * 8; g.fillStyle = `rgb(${165 + l},${157 + l},${146 + l})`; g.beginPath(); g.roundRect(x * 58 + (y % 2) * 28 + 3, y * 42.7 + 3, w, 37, 10); g.fill(); } speck(g, n, 120, '60,55,50'); }, GRAIN.rock, 0.95, 256),
 };
 
 // ---------- 재질 ----------
 export const mats = {};
 export const mat = (key, tex, color, o = {}) => (mats[key] ??= env(new THREE.MeshStandardMaterial({color, map: tex, bumpMap: tex, bumpScale: 2.4, roughness: 0.92, ...o}), 'b' + !!tex + !!o.vertexColors, null, true));
-mat('wall', TEX.wall, '#eadfd2'); mat('wood', TEX.wood, '#c99a6c'); mat('dark', TEX.wood, '#8a7263'); mat('log', TEX.wood, '#bb9d84'); mat('stone', TEX.stone, '#efe6da'); mat('marble', TEX.wall, '#ece4dd', {roughness: 0.55}); mat('white', null, '#f7ebe0'); mat('curb', TEX.adobe, '#b5aaa2'); mat('snow', null, '#f1f5ff', {roughness: 0.8});
+mat('wall', TEX.wall, '#c4b7a6'); mat('wood', TEX.wood, '#c99a6c'); mat('dark', TEX.board, '#8d7360'); mat('log', TEX.board, '#c2a184'); mat('stone', TEX.stone, '#d6cdc2'); mat('marble', TEX.wall, '#d8d2cc', {roughness: 0.45}); mat('white', null, '#e3dacf'); mat('curb', TEX.adobe, '#b5aaa2'); mat('snow', null, '#dfe6f2', {roughness: 0.8});
 mat('metal', null, '#46504e', {roughness: 0.5, metalness: 0.4}); mat('leaf', null, '#5c9440'); mat('brass', null, '#ffc94d', {roughness: 0.35, metalness: 0.5}); mat('rope', null, '#c9a878'); mat('red', null, '#d2473a'); mat('ink', null, '#33303a'); mat('cloth', null, '#fff0dc', {side: THREE.DoubleSide});
-mat('adobe', TEX.adobe, '#e8b086'); mat('adobe2', TEX.adobe, '#f3cba4'); mat('mud', TEX.adobe, '#d99a70'); mat('straw', TEX.straw, '#e3c184'); mat('reed', TEX.straw, '#a8a05e'); mat('giwa', TEX.giwa, '#5f6573', {roughness: 0.7}); mat('dan', TEX.wood, '#a8543a'); mat('paper', null, '#fff3da', {emissive: '#ffb765', emissiveIntensity: 0});
-['#7f98b8', '#d98a9c', '#a85a3c', '#c98a4a', '#c9785a', '#7a9a62', '#c9a04a', '#8d86b8'].forEach((c, i) => mat('roof' + i, TEX.tile, c)); [...TINT, '#c8b6ff'].forEach((c, i) => mat('tint' + i, null, c));
+mat('adobe', TEX.adobe, '#cf9a72'); mat('adobe2', TEX.adobe, '#d8ae88'); mat('mud', TEX.adobe, '#d99a70'); mat('straw', TEX.straw, '#e3c184'); mat('reed', TEX.straw, '#a8a05e'); mat('giwa', TEX.giwa, '#5f6573', {roughness: 0.7}); mat('dan', TEX.board, '#a8543a'); mat('paper', null, '#fff3da', {emissive: '#ffb765', emissiveIntensity: 0});
+['#74889f', '#b9707f', '#94523a', '#ad7a47', '#ad6a50', '#6d8657', '#ad8c46', '#787498'].forEach((c, i) => mat('roof' + i, TEX.tile, c)); [...TINT, '#c8b6ff'].forEach((c, i) => mat('tint' + i, null, c));
 mats.lamp = env(new THREE.MeshStandardMaterial({color: '#fff0c4', emissive: '#ffb054', roughness: 0.4}), 'b0');
 mats.glass = env(new THREE.MeshStandardMaterial({color: '#b9cfdc', emissive: '#ffae55', roughness: 0.15}), 'b0');
 mats.pane = env(new THREE.MeshStandardMaterial({color: '#dff3ee', roughness: 0.08, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false}), 'b0');
@@ -175,8 +178,22 @@ const YARD = [ // 마당 꾸밈: 섬 느낌을 더하는 소품
   f => { for (let k = 0; k < 7; k++) add(ball(0.42, 16).scale(1, 1.15, 1), 'ink', f, (k % 4) * 0.85 - 1.2, 0.46, k > 3 ? 0.8 : 0); for (let k = 0; k < 7; k++) add(cyl(0.3, 0.3, 0.1, 14), 'ink', f, (k % 4) * 0.85 - 1.2, 0.95, k > 3 ? 0.8 : 0); },
 ];
 
-export function houseAt(i, k, frame) { // 집 한 채만 따로 (부속 섬에 짓는 집)
-  const was = here, own = bins[8] = {}; here = 8; HOUSE[i](frame, k); here = was; bins.length = 8; const g = new THREE.Group();
+// 이웃이 늘 때 생기는 꾸밈 건물. 원점이 가운데이고 +z가 마을 쪽
+const TREAT = {
+  fountain: (f, i) => { // 분수: 물은 world-grow.js가 얹음
+    add(cyl(8.6, 8.9, 0.4, 56), i === 4 ? 'adobe2' : 'stone', f, 0, -0.05, 0, undefined, 3.2); add(new THREE.TorusGeometry(3.3, 0.34, 12, 56).rotateX(PI / 2).scale(1, 1.5, 1), 'marble', f, 0, 0.42, 0); add(cyl(3.2, 3.2, 0.3, 48), 'marble', f, 0, 0.2, 0); add(new THREE.LatheGeometry([[0.72, 0.2], [0.42, 0.6], [0.3, 1.2], [0.42, 1.65], [1.5, 1.95], [1.62, 2.15], [1.45, 2.08], [0.3, 1.9], [0.2, 2.5], [0.26, 2.75], [0.78, 2.95], [0.84, 3.08], [0.7, 3.02], [0, 2.95]].map(p => new THREE.Vector2(...p)), 40), 'marble', f);
+    for (let k = 0; k < 4; k++) { const q = inner(f, 0, 0, 0, k * PI / 2 + PI / 4); add(box(2.2, 0.13, 0.62), 'wood', q, 0, 0.62, 6.6, undefined, 1.2); add(box(2.2, 0.5, 0.1), 'wood', q, 0, 1.08, 6.94, [0.14, 0, 0], 1.2); for (const s of [-1, 1]) add(slab(0.12, 0.6, 0.56), 'metal', q, s * 0.9, 0.36, 6.62); }
+    for (let k = 0; k < 4; k++) { const a = k * PI / 2; lantern(inner(f, Math.sin(a) * 7.9, 0, Math.cos(a) * 7.9, a), 0, 0, 'tint' + i); }
+  },
+  pavilion: (f, i) => { // 음악 정자: 여덟 기둥과 둥근 지붕
+    add(cyl(8.6, 8.9, 0.4, 56), 'stone', f, 0, -0.05, 0, undefined, 3.2); add(cyl(3.9, 4.1, 0.7, 40), 'stone', f, 0, 0.35, 0, undefined, 2.4); add(cyl(3.7, 3.7, 0.12, 40), 'wood', f, 0, 0.74, 0, undefined, 1.6); for (let k = 0; k < 8; k++) { const a = k * PI / 4 + PI / 8; add(cyl(0.13, 0.17, 3.4, 14), 'marble', f, Math.sin(a) * 3.3, 2.45, Math.cos(a) * 3.3); add(box(0.4, 0.2, 0.4), 'marble', f, Math.sin(a) * 3.3, 4.2, Math.cos(a) * 3.3); if (k !== 7 && k !== 3) for (let m = 1; m < 7; m++) { const b = a + m * PI / 28; add(cyl(0.035, 0.035, 0.75, 6), 'white', f, Math.sin(b) * 3.28, 1.18, Math.cos(b) * 3.28); } }
+    add(new THREE.TorusGeometry(3.35, 0.15, 10, 48).rotateX(PI / 2), 'marble', f, 0, 4.4, 0); add(new THREE.LatheGeometry([[4.15, 4.35], [4.1, 4.55], [3.2, 5.3], [2.0, 6.1], [0.9, 6.7], [0.5, 7.2], [0.12, 7.7], [0, 7.75]].map(p => new THREE.Vector2(...p)), 40), 'roof' + i, f); add(ball(0.2), 'brass', f, 0, 7.95, 0); add(ball(0.24), 'lamp', f, 0, 3.7, 0); steps(f, 3.8, 0.75, 1.8);
+    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; lantern(inner(f, Math.sin(a) * 7.7, 0, Math.cos(a) * 7.7, a), 0, 0, 'tint' + i); add(cyl(0.55, 0.4, 0.6, 18), 'mud', f, Math.sin(a + 0.5) * 6.6, 0.45, Math.cos(a + 0.5) * 6.6); }
+  },
+};
+export const treatAt = (i, kind) => houseAt(i, 0, new THREE.Matrix4(), TREAT[kind]);
+export function houseAt(i, k, frame, make) { // 집 한 채만 따로 (부속 섬에 짓는 집)
+  const was = here, own = bins[8] = {}; here = 8; make ? make(frame, i) : HOUSE[i](frame, k); here = was; bins.length = 8; const g = new THREE.Group();
   for (const [key, list] of Object.entries(own)) { const m = new THREE.Mesh(mergeGeometries(list), mats[key]); m.castShadow = key !== 'pane'; m.receiveShadow = true; g.add(m); } return g;
 }
 export function buildVillages(scene, solids) {

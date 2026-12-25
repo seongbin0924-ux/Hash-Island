@@ -7,13 +7,13 @@ const C = (r, g, b) => new THREE.Color(r, g, b);
 
 // [해 높이°, 해 방위°, 햇빛, 하늘 꼭대기, 하늘 가운데, 지평선, 그늘빛, 땅에서 튀는 빛, 등불, 별]
 const LIGHT = [
-  [13, 128, C(3.5, 2.35, 1.75), C(0.20, 0.30, 0.66), C(0.56, 0.47, 0.68), C(0.84, 0.50, 0.48), C(0.74, 0.72, 1.00), C(0.46, 0.35, 0.36), 0.25, 0.05],
-  [27, 100, C(3.7, 2.85, 2.2), C(0.14, 0.33, 0.74), C(0.40, 0.52, 0.79), C(0.80, 0.53, 0.56), C(0.70, 0.78, 1.05), C(0.44, 0.38, 0.36), 0.05, 0],
-  [33, 60, C(3.7, 2.95, 2.3), C(0.13, 0.33, 0.76), C(0.38, 0.54, 0.81), C(0.76, 0.55, 0.62), C(0.70, 0.80, 1.05), C(0.44, 0.39, 0.38), 0, 0],
-  [25, 10, C(3.8, 2.7, 1.8), C(0.15, 0.29, 0.70), C(0.50, 0.50, 0.76), C(0.84, 0.56, 0.51), C(0.74, 0.74, 1.02), C(0.48, 0.38, 0.34), 0.1, 0],
-  [16, -35, C(4.0, 2.35, 1.25), C(0.17, 0.25, 0.62), C(0.65, 0.45, 0.65), C(0.88, 0.49, 0.37), C(0.76, 0.68, 0.98), C(0.50, 0.35, 0.32), 0.3, 0],
-  [9.5, -62, C(4.1, 2.0, 1.15), C(0.17, 0.19, 0.54), C(0.68, 0.37, 0.59), C(0.91, 0.41, 0.36), C(0.74, 0.60, 0.96), C(0.48, 0.30, 0.33), 0.55, 0.12],
-  [5, -84, C(3.5, 1.45, 1.05), C(0.11, 0.12, 0.42), C(0.47, 0.24, 0.52), C(0.84, 0.33, 0.38), C(0.60, 0.50, 0.94), C(0.36, 0.24, 0.34), 0.85, 0.45],
+  [13, 128, C(3.9, 2.70, 1.85), C(0.16, 0.27, 0.60), C(0.47, 0.46, 0.66), C(0.82, 0.55, 0.48), C(0.60, 0.66, 0.92), C(0.34, 0.28, 0.24), 0.25, 0.05],
+  [29, 100, C(4.1, 3.45, 2.75), C(0.09, 0.27, 0.66), C(0.30, 0.48, 0.76), C(0.68, 0.64, 0.66), C(0.56, 0.70, 0.98), C(0.32, 0.29, 0.22), 0.05, 0],
+  [38, 60, C(4.2, 3.70, 3.05), C(0.07, 0.25, 0.65), C(0.26, 0.48, 0.77), C(0.62, 0.68, 0.74), C(0.54, 0.72, 1.00), C(0.32, 0.30, 0.22), 0, 0],
+  [27, 10, C(4.2, 3.20, 2.10), C(0.10, 0.25, 0.62), C(0.37, 0.47, 0.72), C(0.76, 0.60, 0.53), C(0.60, 0.68, 0.94), C(0.36, 0.29, 0.22), 0.1, 0],
+  [16, -35, C(4.4, 2.60, 1.30), C(0.14, 0.23, 0.56), C(0.55, 0.43, 0.60), C(0.87, 0.51, 0.35), C(0.66, 0.62, 0.90), C(0.40, 0.29, 0.24), 0.3, 0],
+  [9.5, -62, C(4.4, 2.10, 1.10), C(0.15, 0.18, 0.50), C(0.63, 0.36, 0.54), C(0.91, 0.42, 0.33), C(0.68, 0.56, 0.88), C(0.42, 0.27, 0.27), 0.55, 0.12],
+  [5, -84, C(3.6, 1.50, 1.00), C(0.10, 0.11, 0.39), C(0.44, 0.23, 0.48), C(0.84, 0.34, 0.36), C(0.56, 0.47, 0.88), C(0.33, 0.22, 0.30), 0.85, 0.45],
   [24, -118, C(0.95, 1.15, 2.0), C(0.025, 0.045, 0.19), C(0.09, 0.09, 0.31), C(0.35, 0.19, 0.38), C(0.40, 0.46, 0.95), C(0.20, 0.19, 0.34), 1.15, 1],
 ];
 export function setLight(h, {sun, hemi}, hush = 0) { // hush: 나무가 솟는 동안 잠깐 별밤처럼 고요해지는 정도
@@ -23,8 +23,16 @@ export function setLight(h, {sun, hemi}, hush = 0) { // hush: 나무가 솟는 �
   U.uSunC.value.copy(a[2]).lerp(b[2], f).multiplyScalar(0.33);
   U.uZen.value.copy(a[3]).lerp(b[3], f); U.uMid.value.copy(a[4]).lerp(b[4], f); U.uHor.value.copy(a[5]).lerp(b[5], f);
   U.uGlow.value = lerp(a[8], b[8], f); U.uStar.value = lerp(a[9], b[9], f);
-  sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.5; hemi.color.copy(a[6]).lerp(b[6], f); hemi.groundColor.copy(a[7]).lerp(b[7], f); hemi.intensity = 1.22;
+  sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.55; hemi.color.copy(a[6]).lerp(b[6], f); hemi.groundColor.copy(a[7]).lerp(b[7], f); hemi.intensity = 0.92;
   if (hush > 0) { const n = LIGHT[LIGHT.length - 1], k = hush * 0.94; U.uZen.value.lerp(n[3], k); U.uMid.value.lerp(n[4], k); U.uHor.value.lerp(n[5], k); U.uSunC.value.lerp(sun.color.clone().copy(n[2]).multiplyScalar(0.33), k); sun.color.lerp(n[2], k); hemi.color.lerp(n[6], k); hemi.groundColor.lerp(n[7], k); U.uGlow.value = lerp(U.uGlow.value, n[8], k); U.uStar.value = lerp(U.uStar.value, n[9], k); }
+}
+
+// 하늘빛 반사: 하늘을 작은 그림으로 구워 모든 물건이 둘레의 빛을 받게 함. 시간이 조금씩 흐를 때마다 새로 구움
+export function buildAir(renderer, scene) {
+  const bake = new THREE.PMREMGenerator(renderer), room = new THREE.Scene(); let old = null, last = null; scene.environmentIntensity = 0.55;
+  room.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({uniforms: U, side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: COMMON + 'varying vec3 d; void main(){ vec3 r = normalize(d); vec3 low = uHor*0.30+uMid*0.18+uSunC*0.10; gl_FragColor = vec4(mix(low,skyCol(r),smoothstep(-0.10,0.06,r.y)),1.0); }'})));
+  return key => { if (key === last) return; last = key; const t = bake.fromScene(room, 0.03, 0.1, 40); scene.environment = t.texture; old?.dispose(); old = t; };
 }
 
 const DOME = `varying vec3 d;
@@ -53,9 +61,9 @@ void main(){
   }
   for(int i=0;i<2;i++){ // 지평선에 솟은 뭉게구름 두 겹
     float f = float(i); vec2 p = vec2(az*(7.0-f*2.0)+f*0.37+uT*0.0006,y*(1.35-f*0.35)+f*0.31);
-    float top = (0.01+0.30*smoothstep(0.36,0.74,texture2D(uN,vec2(az*(3.0+f)+f*0.6,0.7)).r))*(1.0-f*0.38), q = tower(p);
-    float rim = top-y+(q-0.5)*0.26, a = smoothstep(0.0,0.030,rim), q2 = tower(p+vec2(sign(sin(atan(uSun.x,uSun.z)-az*6.2831853))*0.012,0.026));
-    float lit = clamp(0.34+(q-q2)*5.0+smoothstep(0.13,0.0,rim)*0.55,0.0,1.0);
+    float top = (0.01+0.30*smoothstep(0.36,0.74,texture2D(uN,vec2(az*(3.0+f)+f*0.6,0.7)).r))*(1.0-f*0.38), q = tower(p+(vec2(texture2D(uN,p*1.7).g,texture2D(uN,p*1.7+0.5).g)-0.5)*0.045);
+    float rim = top-y+(q-0.5)*0.40, a = smoothstep(0.0,0.055,rim), q2 = tower(p+vec2(sign(sin(atan(uSun.x,uSun.z)-az*6.2831853))*0.012,0.026));
+    float lit = clamp(0.34+(q-q2)*3.6+smoothstep(0.13,0.0,rim)*0.55,0.0,1.0);
     vec3 cl = mix(mix(uMid,uHor,0.30)*0.78,lite*1.15,lit) + uSunC*pow(s,10.0)*0.35;
     c = mix(c,mix(cl,c,0.08+f*0.10+exp(-max(y,0.0)*15.0)*0.70),a*step(-0.03,y));
   }

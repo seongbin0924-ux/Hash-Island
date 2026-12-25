@@ -8,9 +8,10 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {Lens} from './world-lens.js';
 import {probe} from './hashing.js';
 import {B, HUB, CLOUD, U, H, slope, isles, spots, ponds, angle, coast, isleAt, lifeAt, sector, rnd} from './world-map.js';
-import {buildSky, setLight} from './world-sky.js';
+import {buildSky, buildAir, setLight} from './world-sky.js';
 import {buildFlora, buildGiants, TINT, TREE_NAME} from './world-flora.js';
 import {buildRite, anthem} from './world-bloom.js';
 import {buildVillages} from './world-build.js';
@@ -31,7 +32,7 @@ const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 1), sun = new THREE
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 460}); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; sun.shadow.radius = 2.5;
 const fill = new THREE.PointLight('#ffd2b0', 0, 14, 1.2); // 편지 장면에서 얼굴을 비추는 부드러운 빛
 scene.add(hemi, sun, sun.target, fill);
-let hour = 0, hush = 0; const light = () => setLight(hour, {sun, hemi}, hush); light(); // hush: 나무가 솟는 동안의 고요한 밤
+let hour = 0, hush = 0; const air = buildAir(renderer, scene), light = () => { setLight(hour, {sun, hemi}, hush); air(Math.round(hour * 8) + Math.round(hush * 5) * 100); }; light(); // hush: 나무가 솟는 동안의 고요한 밤
 
 // ---------- 세상 만들기 ----------
 const solids = [], islets = []; // solids: 부딪히는 것 {x, z, r, y 바닥, h 높이}
@@ -173,7 +174,8 @@ function askMap() {
   drawMap(k, pick); $('#who2').textContent = `받는 이: ${L.to}`;
 }
 function depart() { const k = KEYS[G.n], L = LETTERS[k]; $('#map').hidden = true; busy(false); G.at = G.path[G.path.length - 1]; G.steps += G.path.length; G.state = 'carry'; cargo.visible = true; mailLetter.visible = false; beam.visible = trail.visible = true; const p = hosts[G.at]; beam.position.set(p.x, floorAt(p.x, p.z), p.z); hud(); say(`${L.to}에게 가는 편지`, `${G.at}번 ${ISLE_NAME[G.at]}. ${MOBILE ? '날기 버튼을 누르고 있으면 떠올라요.' : 'Space를 누르고 있으면 날아올라요.'} 빛을 따라가요.`, '바람 타고 가기', glide); }
-$('#mapb').onclick = () => { if (!['seek', 'carry', 'over'].includes(G.state)) return; busy(true); $('#map').hidden = false; drawMap(null, null); $('#mapq').textContent = '하늘 섬 지도'; $('#mapm').textContent = G.ch === 2 ? '아래 칸은 섬에 지은 집이에요. 선으로 이어진 칸은 부속 섬이에요.' : '숫자는 섬 번호, 아래 칸은 편지함이에요.'; const b = $('#mapgo'); b.hidden = false; b.textContent = '지도 접기'; b.onclick = () => { $('#map').hidden = true; busy(false); }; };
+$('#mapb').onclick = () => { if (!['seek', 'carry', 'over'].includes(G.state) || document.body.classList.contains('busy')) return; // 엔딩 장면에서 M을 눌러 화면이 풀리지 않게
+  busy(true); $('#map').hidden = false; drawMap(null, null); $('#mapq').textContent = '하늘 섬 지도'; $('#mapm').textContent = G.ch === 2 ? '아래 칸은 섬에 지은 집이에요. 선으로 이어진 칸은 부속 섬이에요.' : '숫자는 섬 번호, 아래 칸은 편지함이에요.'; const b = $('#mapgo'); b.hidden = false; b.textContent = '지도 접기'; b.onclick = () => { $('#map').hidden = true; busy(false); }; };
 
 // 바람 타고 가기: 받는 분 앞까지 바람길을 따라 저절로 날아감. 움직이면 바로 직접 날기로 바뀜
 const who = () => G.ch === 2 ? homes.who() : LETTERS[KEYS[G.n]].to + '에게 가는 편지', dest = () => G.ch === 2 ? homes.goal : hosts[G.at];
@@ -305,16 +307,14 @@ function walk(dt) {
 }
 
 // ---------- 화면 ----------
-const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, samples: 4}), composer = new EffectComposer(renderer, target); composer.addPass(new RenderPass(scene, camera));
-// 계산이 깨진 점(NaN·무한대)이 빛 번짐으로 퍼지지 않게 거름
-const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,0.0,1.0); }';
-composer.addPass(new ShaderPass({uniforms: {tDiffuse: {value: null}}, vertexShader: VS, fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 v; bool bad(vec3 c){ return any(isnan(c))||any(isinf(c)); } void main(){ vec3 c = texture2D(tDiffuse,v).rgb; if(bad(c)) c = texture2D(tDiffuse,v+vec2(0.004,0.003)).rgb; if(bad(c)) c = vec3(0.2); gl_FragColor = vec4(clamp(c,0.0,14.0),1.0); }'}));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.85, 0.92); composer.addPass(bloom);
+const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1)}), composer = new EffectComposer(renderer, target); composer.addPass(new RenderPass(scene, camera));
+const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,0.0,1.0); }', lens = new Lens(camera); composer.addPass(lens);
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.8, 1.0); composer.addPass(bloom);
 // 해가 보일 때 빛줄기, 그늘은 보랏빛·밝은 곳은 복숭앗빛으로 물들이기, 가장자리 어둡게
 const rays = new ShaderPass({uniforms: {tDiffuse: {value: null}, uS: {value: V3()}}, vertexShader: VS, fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uS; varying vec2 v;
   void main(){ vec4 c = texture2D(tDiffuse,v); float rn = fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);
   if(uS.z>0.01){ vec2 d = (uS.xy-v)/26.0, p = v+d*rn; vec3 g = vec3(0.0); float w = 1.0; for(int i=0;i<24;i++){ p += d; if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0) break; vec3 s = min(texture2D(tDiffuse,p).rgb,vec3(3.0)); g += max(s-1.05,0.0)*w; w *= 0.95; } c.rgb += min(g*0.022,vec3(0.28))*uS.z; }
-  float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb = max(mix(vec3(l),c.rgb,1.20),0.0); c.rgb += vec3(0.020,0.008,0.030)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.045,0.995,0.965),smoothstep(0.25,0.9,l));
+  float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb = max(mix(vec3(l),c.rgb,1.10),0.0); c.rgb += vec3(0.010,0.006,0.016)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.03,1.0,0.97),smoothstep(0.25,0.9,l));
   vec2 q = v-0.5; c.rgb *= 1.0-dot(q,q)*0.36; c.rgb += (rn-0.5)*0.006; gl_FragColor = c; }`}); composer.addPass(rays); composer.addPass(new OutputPass());
 let ratio = Math.min(devicePixelRatio, 1.5), slow = 0.016, frames = 0, quality = 0, fov = 52;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -342,17 +342,25 @@ function moveCamera(dt, snap) {
     for (const o of solids) { const ox = o.x - pos.x, oz = o.z - pos.z, t = ox * cx + oz * cz; if (t < 0.8 || t > d + o.r || pos.y > o.y + o.h || pos.y < o.y - 4) continue; const s = Math.abs(ox * cz - oz * cx), r = o.r + 0.25; if (s < r) d = Math.min(d, Math.max(3.6, (t - Math.sqrt(r * r - s * s)) / Math.cos(pitch))); }
     lookTo.set(pos.x, pos.y + 1.75, pos.z); eyeTo.set(pos.x + cx * Math.cos(pitch) * d, pos.y + 1.75 + Math.sin(pitch) * d + Math.max(0, 5 - d) * 0.5, pos.z + cz * Math.cos(pitch) * d); const f = floorAt(eyeTo.x, eyeTo.z, eyeTo.y); eyeTo.y = Math.max(eyeTo.y, f + 0.7, level(eyeTo.x, eyeTo.z) + 0.6, CLOUD + 12); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 9), snap ? 1 : 1 - Math.exp(-dt * 14));
   }
-  camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld();
+  camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); const soft = lens.mix.uniforms; soft.uBlur.value = lerp(soft.uBlur.value, quality < 2 && (shot || homes.cine?.tight) ? 1 : 0, Math.min(1, dt * 2.5)); soft.uFocus.value = eye.distanceTo(look);
 }
 const goal = () => G.state === 'carry' ? dest() : G.state === 'seek' ? mail : null; let lastK = -2;
+// 말풍선: 카메라가 너구리 뒤에 자리 잡았을 때만 뜸. 뜨는 거리(5.5)보다 사라지는 거리(8.5)를 멀게 해서 경계에서 깜박이지 않게 함
+const chat = {c: null, last: null, t: 0, calm: 0, gap: 0}, mother = {m: granny, name: '정우 어머니', say: [GRANDMA_AFTER.replace(/[()]/g, '')], line: 0, up: 2, d: 99};
+function bubble(dt, on, w, h) {
+  const b = $('#bubble'), open = on && !G.vista && !homes.cine && !shot && !show && !ride && G.state !== 'title' && G.state !== 'intro' && eye.distanceTo(eyeTo) < 4; chat.calm = !open ? 0 : flying ? Math.max(0, chat.calm - dt) : Math.min(0.9, chat.calm + dt); mother.d = grannyT >= 1 ? Math.hypot(granny.root.position.x - pos.x, granny.root.position.z - pos.z) : 99;
+  const at = c => v3.copy(c.m.root.position).setY(c.m.root.position.y + (c.up ?? 2.15)).project(camera), text = c => c.say[c.line % c.say.length], able = (c, d, edge) => !c.off && c.d < d && Math.abs(c.m.root.position.y - pos.y) < 4 && !(G.state === 'carry' && c === dest()) && at(c).z < 1 && Math.abs(v3.x) < edge && v3.y > -0.9;
+  let best = null; if (chat.calm > 0.6) for (const c of [...cast, mother]) if ((!best || c.d < best.d) && able(c, 5.5, 0.85)) best = c; const c = chat.c; chat.t += dt; chat.gap -= dt;
+  if (c && (chat.calm < 0.3 || !able(c, 8.5, 1) || best && best !== c && best.d < c.d - 1.5 && chat.t > 2.5)) { chat.c = null; chat.gap = 0.35; } else if (!c && best && chat.gap <= 0) { chat.c = chat.last = best; chat.t = 0; }
+  if (chat.c && b.dataset.t !== chat.c.name + text(chat.c)) { b.dataset.t = chat.c.name + text(chat.c); b.innerHTML = '<b></b>'; b.firstChild.textContent = chat.c.name; b.append(text(chat.c).replace(/^\((.*)\)$/, '$1')); }
+  if (chat.last && (chat.c || chat.gap > 0) && at(chat.last).z < 1) b.style.transform = `translate(${clamp((v3.x * 0.5 + 0.5) * w, 150, w - 150).toFixed(1)}px,${Math.max(190, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; b.style.opacity = chat.c ? 1 : 0;
+}
 function overlay(dt) {
   const w = innerWidth, h = innerHeight, on = !document.body.classList.contains('busy'); camera.getWorldDirection(v3); const face = Math.atan2(v3.x, -v3.z), half = $('#compass').clientWidth / 2, gl = goal();
   const mark = (e, x, z, vis) => { const p = wrap(Math.atan2(x - pos.x, -(z - pos.z)) - face) / 1.75; e.style.opacity = vis && Math.abs(p) < 1 ? Math.min(1, (1 - Math.abs(p)) * 3) : 0; e.style.transform = `translateX(${(p * half).toFixed(1)}px) translateX(-50%)`; };
   if (on) { for (let i = 0; i < B; i++) mark(ticks[i], spots[i].x, spots[i].z, true); mark(ticks[B], gl?.x ?? 0, gl?.z ?? 0, !!gl); }
   tags.forEach((t, i) => { const s = spots[i], d = Math.hypot(pos.x - s.x, pos.z - s.z); v3.set(s.x, H(s.x, s.z) + lerp(14, 30, Math.min(1, giants[i].size)), s.z).project(camera); const ok = on && v3.z < 1 && Math.abs(v3.x) < 1.05 && d > 30; t.el.style.opacity = ok ? 1 : 0; if (ok) { t.el.style.transform = `translate(${((v3.x * 0.5 + 0.5) * w).toFixed(1)}px,${Math.max(MOBILE ? 150 : 104, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; const m = Math.round(d / 10) * 10 + 'm', q = t.el.lastChild; if (q.textContent !== m) q.textContent = m; } });
-  // 말풍선
-  let best = null; if (on && !flying) for (const c of cast) if (c.near && c.d < 7 && !(G.state === 'carry' && c === dest()) && (!best || c.d < best.c.d)) best = {c, name: c.name, text: c.say[c.line % c.say.length], p: c.m.root.position, up: 2.15}; if (on && grannyT >= 1 && Math.hypot(granny.root.position.x - pos.x, granny.root.position.z - pos.z) < (best?.c.d ?? 5)) best = {name: '정우 어머니', text: GRANDMA_AFTER.replace(/[()]/g, ''), p: granny.root.position, up: 2};
-  const b = $('#bubble'); if (best) { v3.copy(best.p); v3.y += best.up; v3.project(camera); if (b.dataset.t !== best.text) { b.dataset.t = best.text; b.innerHTML = '<b></b>'; b.firstChild.textContent = best.name; b.append(best.text.replace(/^\((.*)\)$/, '$1')); } b.style.transform = `translate(${clamp((v3.x * 0.5 + 0.5) * w, 150, w - 150).toFixed(1)}px,${Math.max(190, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; } b.style.opacity = best && v3.z < 1 ? 1 : 0;
+  bubble(dt, on, w, h);
   // 섬에 처음 들어설 때 이름
   const k = isleAt(pos.x, pos.z); if (on && k !== lastK) { if (k >= 0 && k < B) { caption(LIFE[k] ? `${ISLE_NAME[k]}, ${ISLE_LINE[k]}` : `${ISLE_NAME[k]}, 편지가 끊겨 색을 잃은 섬`); setTimeout(() => { if (G.state !== 'intro' && G.state !== 'bloom') caption(''); }, 3600); } lastK = k; }
   if (toastT > 0 && (toastT -= dt) <= 0) $('#toast').classList.remove('on'); if (MOBILE) { $('#land').hidden = !flying; $('#jump').textContent = flying ? '위로' : '날기'; }
@@ -376,10 +384,10 @@ const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop); const raw = clock.getDelta(); step(Math.min(raw, 0.05)); composer.render();
   // 느린 기기: 해상도 → 풀 양 → 그림자·빛 번짐 순서로 줄임
-  if (++frames > 50 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (slow > 0.027 && quality < 5) { quality++; if (quality === 1 || quality === 3) { ratio *= 0.75; resize(); } else if (quality === 5) { bloom.enabled = false; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else for (const m of flora.meadow) m.g.instanceCount = Math.floor(m.count * (quality === 2 ? 0.55 : 0.3)); frames = 0; slow = 0.016; } }
+  if (++frames > 50 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (slow > 0.027 && quality < 5) { quality++; if (quality === 2) lens.ao = false; if (quality === 1 || quality === 3) { ratio *= 0.75; resize(); } else if (quality === 5) { bloom.enabled = false; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else for (const m of flora.meadow) m.g.instanceCount = Math.floor(m.count * (quality === 2 ? 0.55 : 0.3)); frames = 0; slow = 0.016; } }
 }
 const old = load(); if (old?.n > 0 && old.n < KEYS.length) { $('#resume').hidden = false; $('#resume').textContent = `이어서 하기 (${old.n}통 배달함)`; $('#resume').onclick = () => begin(old.n, old.w ?? []); } $('#start').onclick = () => begin(0, []);
-homes = buildHomes({G, scene, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, press, glide,
+homes = buildHomes({G, scene, renderer, flora, reland: () => { for (const w of words) w.y = floorAt(w.m.position.x, w.m.position.z) + 1.3; }, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, press, glide,
   walkTo: p => { auto = p; }, face: a => { heading = a; }, view: a => { yaw = a; pitch = 0.2; idleLook = 0; }, land: () => { ride = auto = null; flying = false; grounded = true; }, air: () => flying, heading: () => heading, run: () => ++mapRun, mapRun: () => mapRun, hour: (...v) => v.length ? hour = v[0] : hour, stopNext: () => { next = null; }, mobile: MOBILE, calm});
 if (homes.saved() > 0 && homes.saved() < B) { $('#start2').textContent = `둘째 날 이어서 하기 (${homes.saved()}명 입주)`; $('#start2').onclick = () => begin2(homes.saved()); }
 resize(); setup(); LIFE.fill(999); hour = 5.2; step(0.001, true); window.__ready = true; $('#title').classList.remove('wait'); $('#loadmsg').textContent = '못 다한 말을, 하늘 섬에 있는 그 사람에게 전해 드립니다.'; $('#starts').hidden = false;

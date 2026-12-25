@@ -6,6 +6,7 @@ import {B, U, isles, spots, angle, ANNEX, DOOR} from './world-map.js';
 import {TINT} from './world-flora.js';
 import {person} from './world-cast.js';
 import {buildAnnex, doorSign, paperPlane} from './world-annex.js';
+import {buildGrowth} from './world-grow.js';
 import {KEYS, ISLE_NAME} from './world-story.js';
 import {HOMES, LAST, PARTY, ENDING2} from './world-story2.js';
 
@@ -21,6 +22,10 @@ export function buildHomes(X) {
   const annexes = ANNEX.map(q => buildAnnex(scene, X.under, X.solids, q)), annexOf = i => annexes.find(a => a.q.i === i);
   const lots = LOTS.map((two, i) => { const s = spots[i], list = two.map(l => frame(s.x, s.z, Math.cos(l.a), Math.sin(l.a))), an = annexOf(i); if (an) for (const h of an.houses) list.push(frame(h.x + h.u[0] * 17.2, h.z + h.u[1] * 17.2, -h.u[0], -h.u[1])); return list; });
   const signs = lots.map((list, i) => list.map((f, n) => { const p = f.at(13.4, 2.1), an = annexOf(i); return doorSign(scene, p.x, n < SLOTS ? floorAt(p.x, p.z) : an.y - 0.1, p.z, f.out + Math.PI, TINT[i]); }));
+  const growth = buildGrowth(scene, X.renderer, X.flora, X.solids), plotOf = (i, n) => growth.plots[i]?.[n];
+  // 부속 섬은 넓어지는 대신 줄등과 깃발로 꾸밈
+  const party2 = annexes.map(an => { const top = (h, u) => V3(h.x + h.u[0] * u, an.y + 4.9, h.z + h.u[1] * u), t = an.at(9.8, 0), mid = V3(t.x, an.y + 5.2, t.z), p = an.on(1), gate = V3(p.x, p.y + 1.9, p.z); return [growth.garland(mid, top(an.houses[0], 2.2), 1.0), growth.garland(mid, top(an.houses[1], 2.2), 1.0), growth.garland(top(an.houses[0], 2.4), gate, 1.2), growth.garland(top(an.houses[1], 2.4), gate, 1.2)]; });
+  const dress = (i, t) => annexes.forEach((an, k) => { if (an.q.i === i) party2[k].forEach((f, n) => f(clamp(t * 1.6 - n * 0.15, 0, 1))); });
   const plane = paperPlane(scene); plane.visible = false;
   let T = Array(B).fill(null), folk = {}, guest = null, moves = [], clock = 0, stage = '', here = null;
   const homes = {cine: null, goal: null};
@@ -44,10 +49,10 @@ export function buildHomes(X) {
     save() { try { localStorage.setItem('hashisland.homes', JSON.stringify({n: G.n})); } catch { /* 저장이 막힌 곳 */ } },
     saved() { try { return JSON.parse(localStorage.getItem('hashisland.homes'))?.n ?? 0; } catch { return 0; } },
     clear() { // 첫째 날로 돌아감
-      T = Array(B).fill(null); guest = null; for (const m of moves.splice(0)) m.done(); homes.cine = null; homes.goal = null; stage = ''; plane.visible = false; for (const a of annexes) a.set(0); for (const l of signs) for (const s of l) { s.g.visible = false; s.set(null); } for (const k in folk) { folk[k].off = true; folk[k].m.root.visible = false; }
+      T = Array(B).fill(null); guest = null; for (const m of moves.splice(0)) m.done(); homes.cine = null; homes.goal = null; stage = ''; plane.visible = false; for (const a of annexes) { a.set(0); dress(a.q.i, 0); } growth.clear(); X.reland(); for (const l of signs) for (const s of l) { s.g.visible = false; s.set(null); } for (const k in folk) { folk[k].off = true; folk[k].m.root.visible = false; }
     },
     reset(n) {
-      for (const k of KEYS.slice(0, n)) chainPut(T, k, B); for (const a of annexes) a.set((T[a.q.i]?.length ?? 0) > SLOTS ? 1 : 0); showSigns(); for (const k of KEYS.slice(0, n)) settled(k);
+      for (const k of KEYS.slice(0, n)) chainPut(T, k, B); for (const a of annexes) a.set((T[a.q.i]?.length ?? 0) > SLOTS ? 1 : 0); showSigns(); T.forEach((l, i) => l?.forEach((_, n2) => plotOf(i, n2)?.set(1))); for (const a of annexes) dress(a.q.i, (T[a.q.i]?.length ?? 0) > SLOTS ? 1 : 0); X.reland(); for (const k of KEYS.slice(0, n)) settled(k);
       G.steps = KEYS.slice(0, n).reduce((s, k) => s + chainFind(T, k, B).path.length, 0); mail.x = 1.9; mail.z = 1.2; here = null;
       if (n < B) { guest = neighbor(KEYS[n]); if (guest) { set(guest, {x: 4.4, z: 0.6}, 0); guest.say = [HOMES[KEYS[n]].ask]; guest.mood = 'warm'; } }
     },
@@ -127,8 +132,23 @@ export function buildHomes(X) {
     // 문패에 번호를 달고 집에 불이 켜짐
     const r = chainPut(T, k, B); G.steps += chainFind(T, k, B).path.length; showSigns(); G.n++; G.state = 'bloom'; if (c) c.mood = 'glad'; m.mood = 'glad'; hud(); homes.save(); X.save(); const p = f.at(11.6, 0), P = U.uPulse.value, h0 = X.hour(); P.set(p.x, p.z, 0, 0); [4, 5, 7, 9, 8].forEach((n, i) => tone(SCALE[n], i * 0.14, 0.08, 3));
     caption(`${k}번 문패를 달았어요. ${h}번 섬 ${r.at < SLOTS ? ORD[r.at] + ' 집' : '부속 섬 ' + ORD[r.at - SLOTS] + ' 집'}`); const cine = homes.cine; cine.tight = false; cine.k = 1.6;
-    await tween(5, t => { cine.back = smoothstep(t, 0, 0.7); P.z = t * 46; P.w = Math.sin(Math.min(1, t * 1.05) * Math.PI) ** 0.6; X.hour(lerp(h0, G.n, smoothstep(t, 0, 1))); }); if (run !== G.run) return;
+    await tween(3.4, t => { cine.back = smoothstep(t, 0, 0.7); P.z = t * 46; P.w = Math.sin(Math.min(1, t * 1.05) * Math.PI) ** 0.6; X.hour(lerp(h0, G.n, smoothstep(t, 0, 1) * 0.6)); }); if (run !== G.run) return; P.w = 0;
+    await flourish(h, r.at, lerp(h0, G.n, 0.6)); if (run !== G.run) return;
     P.w = 0; caption(''); if (k !== 13) settled(k); else { m.say = [S.mateSay]; m.lock = false; } if (c) guest = null; next();
+  }
+
+  // ---------- 이웃이 늘어 섬이 넓어지고 꾸며짐: 바깥에서 새 땅을 내려다보다가 광장으로 다가가고, 마을로 넘어가 줄등이 걸리는 것을 봄 ----------
+  async function flourish(i, n, h0) {
+    const run = G.run, plot = plotOf(i, n), an = annexOf(i), s = isles[i], more = X.mobile ? '' : ' (Space를 누르고 있으면 빨리)', y = floorAt(s.x, s.z), at = V3(s.x, y, s.z); let u = 0, bell = 0, town = false; const CUT = 0.72; if (!plot && !an) return;
+    if (plot) {
+      const q = plot.q, sd = q.n ? -1 : 1, R = Math.hypot(q.x - s.x, q.z - s.z), a0 = q.a + sd * 0.62, far = V3(s.x + Math.cos(a0) * (R + 62), y + 44, s.z + Math.sin(a0) * (R + 62)), near = V3(s.x + Math.cos(q.a + sd * 0.20) * (R + 25), q.y + 13, s.z + Math.sin(q.a + sd * 0.20) * (R + 25)), mid = V3(lerp(s.x, q.x, 0.72), y, lerp(s.z, q.z, 0.72));
+      homes.cine = {k: 2.4, cut: true, focus: mid, f(e, l) { if (u > CUT) { if (!town) { town = true; this.cut = true; this.focus = at; } const b = spots[i].home + 0.34 - (u - CUT) * 0.9, d = 25 - (u - CUT) * 14; e.set(s.x + Math.cos(b) * d, y + 6.5 + (u - CUT) * 5, s.z + Math.sin(b) * d); l.set(s.x, y + 5.2, s.z); return; } const m = smoothstep(u, 0.30, CUT); e.lerpVectors(far, near, m); l.set(lerp(q.x, s.x, 0.25 - m * 0.10), q.y + 1 + m * 2, lerp(q.z, s.z, 0.25 - m * 0.10)); }};
+      caption(`이웃이 늘어서 ${ISLE_NAME[i]}이 넓어져요` + more); [98, 131, 196, 262].forEach((f, k) => tone(f, k * 0.45, 0.08, 5, 'triangle', 1));
+    } else {
+      const m = an.mid; homes.cine = {k: 1.6, cut: true, focus: m, f(e, l) { const a = an.q.a + 1.0 - u * 0.6, d = 48 - u * 10; e.set(m.x + Math.cos(a) * d, an.y + 15, m.z + Math.sin(a) * d); l.set(m.x + an.q.c * 6, an.y + 2, m.z + an.q.d * 6); }}; caption('부속 섬에도 줄등과 깃발이 걸렸어요' + more);
+    }
+    let said = false, lit = false; await tween(X.calm ? 0.6 : plot ? 14 : 6, t => { u = t; plot ? plot.set(t, true) : dress(i, t); if (plot && t > 0.46 && !said) { said = true; caption(`새 땅에 ${plot.name}이 생겼어요`.replace('정자이', '정자가')); } if (plot && town && !lit) { lit = true; caption(n ? '마을에 줄등과 깃발이 더 걸렸어요' : '마을에도 줄등과 깃발이 걸려요'); } growth.shower(plot ? at : V3(an.x, an.y, an.z), clamp((t - (plot ? 0.62 : 0.5)) / 0.38, 0, 1)); const b = Math.floor((t - 0.5) / 0.04); if (t > 0.5 && b > bell && bell < 12) { bell = b; tone(SCALE[(bell * 2) % 10], 0, 0.05, 2); } X.hour(lerp(h0, G.n, t)); }); if (run !== G.run) return;
+    plot ? plot.set(1) : dress(i, 1); X.reland(); growth.shower(at, 0); await wait(0.9);
   }
 
   // ---------- 집들이 초대장: 찾을 때 두드리는 문 수 ----------
@@ -148,7 +168,7 @@ export function buildHomes(X) {
   const probeSteps = (() => { const Q = Array(B).fill(null), out = {}; for (const k of KEYS) { const r = probe(Q, k, B, 'lin'); Q[r.at] = k; out[k] = r.path.length; } return out; })(); // 첫째 날(선형 탐사)에 확인한 편지함 수
   async function finish() {
     const run = G.run, an = annexes[0], mid = an.mid, a0 = an.q.a + 1.5; let t = 0; G.state = 'over'; X.lamps.m.visible = true; X.lamps.u.uRise.value = 0; for (const [k, i] of [[15, 3], [1, 1]]) { settled(k); hosts[i].away = false; }
-    homes.cine = {k: 1.2, cut: true, focus: mid, f: (e, l, dt) => { t += dt; const a = a0 - t * 0.035; e.set(mid.x + Math.cos(a) * 62, an.y + 17, mid.z + Math.sin(a) * 62); l.set(mid.x - an.q.c * 8, an.y + 5, mid.z - an.q.d * 8); }}; caption('섬마다 창문에 불이 켜지고, 집들이가 시작됐어요'); await wait(8); if (run !== G.run) return; caption('');
+    homes.cine = {k: 1.2, cut: true, focus: mid, f: (e, l, dt) => { t += dt; const a = a0 - t * 0.035, d = innerWidth < innerHeight ? 104 : 62; e.set(mid.x + Math.cos(a) * d, an.y + d * 0.27, mid.z + Math.sin(a) * d); const o = innerWidth < innerHeight ? 5 : -8; l.set(mid.x + an.q.c * o, an.y + 5, mid.z + an.q.d * o); }}; caption('섬마다 창문에 불이 켜지고, 집들이가 시작됐어요'); await wait(8); if (run !== G.run) return; caption('');
     const now = k => chainFind(T, k, B).path.length, sum = f => KEYS.reduce((s, k) => s + f(k), 0), row = (name, f) => `<tr><th>${name}</th>${KEYS.map(k => `<td${probeSteps[k] !== now(k) ? ' class="d"' : ''}>${f(k)}</td>`).join('')}<td><b>${sum(f)}</b></td></tr>`;
     $('#endh').textContent = ENDING2; $('#result').textContent = '모두를 한 번씩 찾아갈 때 문패를 확인하는 횟수예요.'; $('#table').innerHTML = `<table><tr><th>이웃 번호</th>${KEYS.map(k => `<td>${k}</td>`).join('')}<td>모두</td></tr>${row('첫째 날 (선형 탐사)', k => probeSteps[k])}${row('둘째 날 (체이닝)', now)}</table>`; $('#table').hidden = false; $('#day2').hidden = true; $('#again').textContent = '둘째 날 다시 하기';
     $('#lesson').textContent = '충돌한 이웃을 제 섬에 이어 붙이는 방법이 체이닝이에요. 다른 번호 때문에 밀려나지 않아서 10번과 13번을 바로 찾아요. 대신 집을 더 지어야 하고, 한 섬에만 몰리면 다리를 계속 건너야 해요.'; $('#end').hidden = false;
@@ -158,7 +178,7 @@ export function buildHomes(X) {
   // ---------- 매 순간 ----------
   const at = V3(); let flew = 0;
   function update(dt, time) {
-    clock = time; for (const m of [...moves]) { m.t = Math.min(1, m.t + dt / m.s); const e = m.t * m.t * (3 - 2 * m.t); m.c.x = lerp(m.from.x, m.to.x, e); m.c.z = lerp(m.from.z, m.to.z, e); m.c.m.root.position.set(m.c.x, floorAt(m.c.x, m.c.z) + Math.abs(Math.sin(m.t * m.s * 9)) * m.hop * (m.t < 1), m.c.z); if (m.t >= 1) { moves.splice(moves.indexOf(m), 1); m.done(); } }
+    clock = time; growth.update(time); for (const m of [...moves]) { m.t = Math.min(1, m.t + dt / m.s); const e = m.t * m.t * (3 - 2 * m.t); m.c.x = lerp(m.from.x, m.to.x, e); m.c.z = lerp(m.from.z, m.to.z, e); m.c.m.root.position.set(m.c.x, floorAt(m.c.x, m.c.z) + Math.abs(Math.sin(m.t * m.s * 9)) * m.hop * (m.t < 1), m.c.z); if (m.t >= 1) { moves.splice(moves.indexOf(m), 1); m.done(); } }
     if (G.ch !== 2) return; const c = guest; if (!c || !['seek', 'ask', 'carry'].includes(G.state)) { plane.visible = false; return; } const p = c.m.root.position;
     if (G.state !== 'carry') { // 종이비행기를 타고 내려와서 기다림
       if (c.home) { const e = 1 - (1 - mail.t) ** 3, y = floorAt(c.home.x, c.home.z), a = mail.t < 1; p.set(lerp(mail.from.x + 7, c.home.x, e), lerp(mail.from.y - 3, y, e), lerp(mail.from.z + 5, c.home.z, e)); c.x = p.x; c.z = p.z; c.ry = a ? Math.atan2(c.home.x - mail.from.x, c.home.z - mail.from.z) : here ? here.out + Math.PI : c.ry; plane.visible = a; plane.position.copy(p); plane.position.y -= 0.02; plane.rotation.set(0.1, c.ry, Math.sin(time * 2) * 0.08); } return;
