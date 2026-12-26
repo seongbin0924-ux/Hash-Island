@@ -1,6 +1,6 @@
 // CLAUDE.md "검증용 정답"을 고정하는 테스트.
 // 실행: 브라우저로 tests/index.html 열기(로컬 서버 필요) 또는 Node가 있으면 `npm test`
-import {code, bits, hk, probe, chainPut, chainFind, lhAddr, put, split} from '../js/hashing.js';
+import {code, bits, hk, probe, chainPut, chainFind, lhInsert, exNew, exInsert} from '../js/hashing.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({name, fn});
@@ -17,11 +17,6 @@ test('키 인코딩: C5 = 110101, h(k,p)는 하위 p비트', () => {
   eq(hk('C5', 3), 0b101, 'h(C5,3)');
 });
 
-// 게임과 같은 순서: 주소 계산 → 삽입 → overflow면 q 버킷 split
-function lhInsert(L, k) {
-  const at = lhAddr(L, k), overflow = put(L.B, at, k);
-  return {at, overflow, split: overflow ? split(L) : null};
-}
 const snap = L => L.B.map(b => b.o.length ? [b.s, b.o] : [b.s]);
 const moved = info => Object.fromEntries(info.moves.map(m => [m.k, m.t]));
 
@@ -66,6 +61,51 @@ test('Linear hashing: 강의자료 예제 (버킷당 2칸, r=2, q=0)', () => {
     [['A0','B0'], ['D0']], [['A1']], [['C2']], [['C3','A3'], ['B3']],
     [['B4']], [['B5','C5']], [['D6']], [['A7']],
   ], '최종 배치');
+});
+
+const orders = l => l.length < 2 ? [l] : l.flatMap((x, i) => orders([...l.slice(0, i), ...l.slice(i + 1)]).map(o => [x, ...o]));
+
+// 셋째 날 게임: C5 다음 여섯 개는 플레이어가 고른 순서로 넣는다. 720가지 순서 모두 같은 섬에 모여야 이야기가 맞는다
+test('Linear hashing: C5 다음 B0,D0,A3,B3,D6,A7을 어떤 순서로 넣어도 split 4번, r=3·q=0, 같은 배치', () => {
+  const goal = [['A0','B0','D0'], ['A1'], ['C2'], ['A3','B3','C3'], ['B4'], ['B5','C5'], ['D6'], ['A7']];
+  for (const o of orders(['B0', 'D0', 'A3', 'B3', 'D6', 'A7'])) {
+    const L = {r: 2, q: 0, B: [['A0','B4'], ['A1','B5'], ['C2'], ['C3']].map(s => ({s, o: []}))};
+    const n = ['C5', ...o].filter(k => lhInsert(L, k).split).length;
+    eq([n, L.r, L.q, L.B.map(b => [...b.s, ...b.o].sort())], [4, 3, 0, goal], o.join());
+  }
+});
+
+// Extendible hashing. 규칙(h(k,t)로 디렉토리, 최소 u, u > t면 2배)은 CLAUDE.md, 예제 키는 같은 인코딩으로 손으로 계산함
+const exSnap = E => E.D.map(i => [...E.B[i].s].sort().join('+'));
+test('Extendible hashing (버킷당 2칸, t=2): C5 → 디렉토리 8칸, C1 → 16칸, C4·A7은 2배 없이 나뉨', () => {
+  const E = exNew(2); let x;
+  for (const k of ['A0', 'B0', 'A1', 'B1', 'C2', 'C3']) eq(exInsert(E, k).overflow, false, k);
+  x = exInsert(E, 'C5');            // A1 001, B1 001, C5 101 → 3비트를 봐야 구분됨
+  eq([x.a, x.overflow, x.u, x.from, x.to, x.moves.map(m => m.k + m.b)], [1, true, 3, 4, 8, ['A11', 'B11', 'C54']], 'C5');
+  eq(exSnap(E), ['A0+B0', 'A1+B1', 'C2', 'C3', 'A0+B0', 'C5', 'C2', 'C3'], 'C5 뒤 디렉토리');
+  x = exInsert(E, 'C1');            // A1 0001, B1 1001, C1 0001 → 4비트
+  eq([x.a, x.u, x.from, x.to], [1, 4, 8, 16], 'C1');
+  x = exInsert(E, 'C4');            // A0 000, B0 000, C4 100 → 3비트, 이미 t=4라 2배 없음
+  eq([x.overflow, x.u, x.from, x.to], [true, 3, 16, 16], 'C4');
+  eq(exInsert(E, 'D2').overflow, false, 'D2'); eq(exInsert(E, 'D3').overflow, false, 'D3');
+  x = exInsert(E, 'A7');            // C3 011, D3 011, A7 111 → 3비트
+  eq([x.overflow, x.u, x.to], [true, 3, 16], 'A7');
+  eq(exSnap(E), ['A0+B0', 'A1+C1', 'C2+D2', 'C3+D3', 'C4', 'C5', 'C2+D2', 'A7', 'A0+B0', 'B1', 'C2+D2', 'C3+D3', 'C4', 'C5', 'C2+D2', 'A7'], '최종 디렉토리');
+  for (const b of E.B) eq(b.s.length <= 2 && b.s.every(k => E.B[E.D[hk(k, E.t)]] === b), true, '모든 키를 디렉토리로 바로 찾음');
+});
+
+test('Extendible hashing: C5 다음 C1,C4,D2,D3,A7을 어떤 순서로 넣어도 같은 디렉토리', () => {
+  let goal; for (const o of orders(['C1', 'C4', 'D2', 'D3', 'A7'])) {
+    const E = exNew(2); for (const k of ['A0', 'B0', 'A1', 'B1', 'C2', 'C3', 'C5', ...o]) exInsert(E, k);
+    eq([E.t, exSnap(E)], goal ??= [4, exSnap(E)], o.join());
+  }
+});
+
+test('Extendible hashing: 한 비트로 안 갈라지면 최소 u까지 한꺼번에 (A1,B1에 C1 → t=2에서 바로 4)', () => {
+  const E = exNew(2); for (const k of ['A1', 'B1']) exInsert(E, k);
+  const x = exInsert(E, 'C1');      // 하위 3비트가 모두 001 → u=4, 4칸에서 16칸으로
+  eq([x.u, x.from, x.to, x.made.length], [4, 4, 16, 2], 'C1');
+  eq([exSnap(E)[1], exSnap(E)[9], exSnap(E)[5]], ['A1+C1', 'B1', ''], '001 쪽만 키가 있고 101은 빈 버킷');
 });
 
 function probeAll(keys, b, mode) {

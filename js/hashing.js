@@ -62,3 +62,33 @@ export function split(L) {
   if (L.q === 1 << L.r) { L.r++; L.q = 0; info.wrap = true; }
   return info;
 }
+
+// lhAddr로 버킷을 골라 k를 넣고, overflow가 나면 q 버킷을 split한다(강의자료의 삽입 순서 ①~④)
+// 반환: {at: 넣은 버킷, overflow, split: split()의 결과 또는 null}
+export function lhInsert(L, k) {
+  const at = lhAddr(L, k), overflow = put(L.B, at, k);
+  return {at, overflow, split: overflow ? split(L) : null};
+}
+
+// Extendible hashing. E = {t: 디렉토리가 보는 비트 수, D: 디렉토리(길이 2^t, 값은 버킷 번호), B: 버킷}
+// B[i] = {u: 이 버킷의 키들이 함께 쓰는 하위 비트 수, s: 키(최대 2)}
+export const exNew = t => ({t, D: Array.from({length: 1 << t}, (_, i) => i), B: Array.from({length: 1 << t}, () => ({u: t, s: []}))});
+
+// h(k, t)로 디렉토리를 찾아 k를 넣는다. 버킷이 꽉 찼으면 키들을 구분하는 최소 u를 찾고, u > t면 디렉토리를 2배로 늘린 뒤 버킷을 나눈다
+// 반환: {a: 디렉토리 칸, b: 버킷, overflow, u, from·to: 디렉토리 크기, made: 새 버킷 번호들, moves: [{k, b}]}
+export function exInsert(E, k) {
+  const a = hk(k, E.t), b = E.D[a], from = 1 << E.t, old = E.B[b];
+  if (old.s.length < 2) { old.s.push(k); return {a, b, overflow: false, u: old.u, from, to: from, made: [], moves: []}; }
+  const all = [...old.s, k], low = old.u, made = [];
+  let u = low + 1;
+  while (all.every(x => hk(x, u) === hk(k, u))) { if (u >= 6) throw new Error('같은 키는 나눌 수 없음: ' + all); u++; }
+  while (E.t < u) { E.D = [...E.D, ...E.D]; E.t++; } // 새로 생긴 절반은 아직 같은 버킷을 가리킴
+  for (let v = low + 1; v <= u; v++) { // 한 비트씩 더 보며, 그 비트가 다른 칸은 새 버킷을 가리키게 함
+    const n = E.B.length, keep = v < u ? code(k) >> (v - 1) & 1 : 0; // 아직 키들이 갈라지지 않는 비트면 빈 버킷이 하나 생김
+    E.B.push({u: v, s: []}); made.push(n);
+    E.D = E.D.map((p, i) => p === b && (i >> (v - 1) & 1) !== keep ? n : p);
+  }
+  old.u = u; old.s = [];
+  const moves = all.map(x => { const n = E.D[hk(x, E.t)]; E.B[n].s.push(x); return {k: x, b: n}; });
+  return {a, b, overflow: true, u, from, to: 1 << E.t, made, moves};
+}
