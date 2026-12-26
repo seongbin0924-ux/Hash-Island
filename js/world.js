@@ -20,6 +20,7 @@ import {buildRings} from './world-rings.js';
 import {buildVillages} from './world-build.js';
 import {raccoon, person, dog, crane, envelope, flock} from './world-cast.js';
 import {headDown} from './world-face.js';
+import {dogLife} from './world-dog.js';
 import {buildHomes} from './world-homes.js';
 import {buildStars} from './world-linear.js';
 import {buildDoors} from './world-extend.js';
@@ -72,12 +73,14 @@ function stand(m, x, z, ry, o) { m.root.position.set(x, floorAt(x, z), z); m.roo
 const hostAt = i => { const s = spots[i], a = s.home; return {x: s.x + Math.cos(a) * 6.4, z: s.z + Math.sin(a) * 6.4, ry: Math.PI / 2 - a}; }; // 우체국 쪽을 보고 기다리는 자리
 const hosts = []; { const T = Array(B).fill(null); for (const k of KEYS) { const i = probe(T, k, B, 'lin').at, L = LETTERS[k], p = hostAt(i); T[i] = k; hosts[i] = stand(L.cast === 'dog' ? dog() : L.cast === 'grandpa' ? raccoon({fur: '#b0a89f', head: '#bdb5ab', mask: '#5a504b', hat: '#6a5a86', scarf: '#d2574a', bag: false, wings: false}) : person(L.cast), p.x, p.z, p.ry, {name: L.who, say: [L.ask], host: i, key: k}); } }
 FOLK.forEach((two, i) => two.forEach((f, n) => { const s = spots[i], a = n ? s.home - 1.05 : 0, x = n ? s.x + Math.cos(a) * 11.5 : lerp(s.x, s.view.x, 0.9), z = n ? s.z + Math.sin(a) * 11.5 : lerp(s.z, s.view.z, 0.9); stand(person(f.look), x, z, n ? Math.PI / 2 - a : Math.atan2(s.x - x, s.z - z), {...f, isle: i, glad: f.say, grey: [GREY[i][n]]}); }));
+const boriHost = hosts.findIndex(c => c.key === 15), bori = dogLife({scene, solids, floorAt, tone: (...a) => tone(...a), pos: {get x() { return pos.x; }, get z() { return pos.z; }}}, hosts[boriHost]); // 보리의 동작과 살림: js/world-dog.js
+const boriHome = () => { const c = hosts[boriHost].o, a = spots[boriHost].home, u = -2.3, v = -0.9; return {x: c.x + Math.cos(a) * v - Math.sin(a) * u, z: c.z + Math.sin(a) * v + Math.cos(a) * u, ry: c.ry - 0.45}; }; // 바오밥 섬에서 기다리는 자리 옆
 const granny = person('mother'); granny.root.visible = false; scene.add(granny.root); let grannyT = -1;
 const chief = crane(1.5); scene.add(chief.root); const mail = {x: 2.2, y: 0, z: 1.5, from: null, t: 1}; const mailLetter = envelope(chief.root, 0.58); mailLetter.position.set(0, 0.60, 1.14);
 // 가까이 있는 사람만 그림
 function people(dt, T) {
   const focus = live()?.cine?.focus;
-  for (const c of cast) {
+  bori.go(dt); for (const c of cast) {
     if (c.off) { c.m.root.visible = false; c.near = false; continue; }
     const d = Math.hypot(c.x - pos.x, c.z - pos.z), seen = d < 130 || focus && Math.hypot(c.x - focus.x, c.z - focus.z) < 110 || show?.i === c.host && c.host != null; c.m.root.visible = seen; if (!seen) continue; c.d = d;
     const close = d < 7 && Math.abs(pos.y - c.m.root.position.y) < 4, to = !c.lock && (close || acting === c) ? wrap(Math.atan2(pos.x - c.x, pos.z - c.z) - c.ry) : 0; c.turn += clamp(to - c.turn, -dt * 3, dt * 3); c.m.root.rotation.y = c.ry + c.turn * 0.8; c.m.headG.rotation.y = c.turn * 0.2 + Math.sin(T * 0.5 + c.t) * 0.08;
@@ -85,7 +88,7 @@ function people(dt, T) {
     // 표정: 기다림(시무룩) → 편지를 읽음(눈물) → 대답(눈물 어린 미소) → 살아난 섬(활짝)
     const mood = c.mood ? c.mood : c.reading ? 'moved' : (c.host != null ? G.T[c.host] != null : LIFE[c.isle] > 20) ? 'glad' : c.warm ? 'warm' : 'sad', eyes = c.m.face?.set(mood, dt, T) ?? 1; c.m.headG.rotation.x += (headDown(mood) - c.m.headG.rotation.x) * Math.min(1, dt * 3);
     if (c.m.tail) c.m.tail.rotation.z = Math.sin(T * (close ? 11 : 4)) * (mood === 'sad' && !close ? 0.12 : 0.5); const b = (T + c.t) % 4.2 < 0.13 ? 0.12 : 1; for (const e of c.m.lids) e.scale.y = Math.max(0.001, b * eyes); if (c.m.halo) c.m.halo.position.y += (Math.sin(T * 1.5 + c.t)) * 0.0004;
-    if (close && !c.near) { c.near = true; c.line = (c.line + 1) % c.say.length; } if (d > 10) c.near = false;
+    c.life?.pose(dt, T, close, mood); if (close && !c.near) { c.near = true; c.line = (c.line + 1) % c.say.length; } if (d > 10) c.near = false;
   }
   if (grannyT >= 0) { // 정우에게 걸어오는 할머니
     const with2 = G.ch > 1 ? homes.granny() : undefined; // 둘째 날에 정우가 이사하면 따라감
@@ -236,8 +239,8 @@ async function deliver() {
   await tween(0.9, t => { const e = t * t * (3 - 2 * t); pos.lerpVectors(from, to, e); vel.set(0, 0, 0); heading = Math.atan2(c.x - pos.x, c.z - pos.z); }); if (run !== G.run) return; grounded = true;
   await talk('너구리', [k === 13 ? '…할아버지? 저, 편지 가져왔어요.' : k === 15 ? '보리야, 누나한테서 편지 왔어!' : `${L.who === '학도병 정우' ? '정우 님' : L.who.replace('민재 형', '형님')}, 세상에서 편지가 왔어요.`]); if (run !== G.run) return;
   cargo.visible = false; c.reading = true; shot.close = 1; await read(L); if (run !== G.run) return; c.reading = false; c.warm = true; shot.close = 0.6;
-  await talk(L.who, L.reply, n => { if (k === 10 && n === 3) grannyT = 0; if (k === 10 && n >= 3) shot.close = 0.1; }); if (run !== G.run) return;
-  acting = null; shot = null; G.T[i] = k; G.n++; G.state = 'bloom'; c.say = [AFTER[k]]; c.line = 0; hud(); save(); const h0 = hour, g = giants[i], p = U.uPulse.value; show = {i, t: 0, p: 0, yaw: Math.PI / 2 - a + 0.45}; p.set(s.x, s.z, 0, 0); g.g.visible = true; g.size = 0.001; rite.start(s.x, H(s.x, s.z), s.z, g.top, TINT[i]); score?.start();
+  await talk(L.who, L.reply, n => { if (L.acts) c.life.act(L.acts[n]); if (k === 10 && n === 3) grannyT = 0; if (k === 10 && n >= 3) shot.close = 0.1; }); if (run !== G.run) return;
+  if (c.life) { c.life.act(null); c.fond = 'proud'; } acting = null; shot = null; G.T[i] = k; G.n++; G.state = 'bloom'; c.say = [AFTER[k]]; c.line = 0; hud(); save(); const h0 = hour, g = giants[i], p = U.uPulse.value; show = {i, t: 0, p: 0, yaw: Math.PI / 2 - a + 0.45}; p.set(s.x, s.z, 0, 0); g.g.visible = true; g.size = 0.001; rite.start(s.x, H(s.x, s.z), s.z, g.top, TINT[i]); score?.start();
   caption(`${ISLE_NAME[i]}에 어린 ${TREE_NAME[i]}가 자라요` + (G.n > 1 && !MOBILE ? ' (Space를 누르고 있으면 빨리)' : ''));
   let said = false; await tween(16, t => { // 별밤처럼 고요해짐 → 땅이 갈라지며 뿌리와 돌이 솟음 → 줄기가 하늘로 뻗음 → 숨죽임 → 잎이 터짐(BEAT.peak) → 빛의 고리가 번지며 섬이 살아남
     const w = clamp((t - BEAT.peak) / 0.40, 0, 1), e = 1 - (1 - w) ** 2.2; g.size = Math.max(0.001, growth(t)); rite.set(t, eye); score?.set(t); if (show) show.p = t; jolt(quake(t), true);
@@ -260,7 +263,7 @@ async function finish() {
 function caption(t) { const c = $('#caption'); if (t) c.textContent = t; c.style.opacity = t ? 1 : 0; }
 function setup(n = 0, got = []) { // n통까지 배달한 상태로 시작
   for (const d of Object.values(days)) d.clear(); bagBar(''); G.ch = 1; homes.clear(); for (const c of cast) { Object.assign(c, c.o, {mood: null, lock: false}); c.m.root.position.set(c.x, floorAt(c.x, c.z), c.z); } G.run++; mapRun++; tweens.length = 0; next = null; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1, words: 0, vista: false}); for (const k of KEYS.slice(0, n)) { const r = probe(G.T, k, B, 'lin'); G.T[r.at] = k; G.steps += r.path.length; G.n++; }
-  giants.forEach((g, i) => { g.tall(YOUNG); g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
+  bori.reset(); bori.camp(boriHome()); if (G.T[boriHost] != null) hosts[boriHost].fond = 'proud'; giants.forEach((g, i) => { g.tall(YOUNG); g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
   hour = Math.min(n, 7); show = shot = acting = ride = auto = null; U.uPulse.value.w = 0; pos.set(0, floorAt(0, 7), 7); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; flying = false; grounded = true; cargo.visible = beam.visible = trail.visible = lamps.m.visible = false; mail.x = 1.9; mail.z = 1.2; mail.t = 1; mail.up = mail.from = null; mailLetter.visible = true; calmDown(); revive(); for (const q of ['#map', '#talk', '#letter', '#end']) $(q).hidden = true; caption(''); hud();
 }
 // 시작 장면 넘기기: 화면을 누르거나 Space를 누르면 다음 줄로, 건너뛰기 버튼이나 Esc는 우체국장 이야기까지 한꺼번에
@@ -494,10 +497,10 @@ const pairShot = c => { // 너구리를 두 걸음 앞에 세우고, 등대나 �
   return {tight: true, k: 2.4, focus: to, f(e, l, dt) { t += dt; const w = (camera.aspect < 1 ? 6.2 : 4.3) - t * 0.03; e.set(mx - uz * w * side - ux * 1.1, to.y + 1.75, mz + ux * w * side - uz * 1.1); l.set(mx, to.y + 1.05, mz); }};
 };
 function endCard({title, result, table, lesson, next: n, again}) { $('#endh').textContent = title; $('#result').textContent = result; $('#table').innerHTML = table; $('#table').hidden = !table; $('#lesson').textContent = lesson; $('#day2').hidden = !n; $('#day2').textContent = n ?? ''; $('#again').textContent = again; $('#end').hidden = false; }
-const tools = {G, scene, renderer, flora, reland: () => { for (const w of words) w.y = floorAt(w.m.position.x, w.m.position.z) + 1.3; }, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, young: YOUNG, press, glide, jolt, thud: v => { band?.hit('drum', 0, v); band?.hit('slap', 0, v * 0.35); },
+const tools = {bori, boriHome, G, scene, renderer, flora, reland: () => { for (const w of words) w.y = floorAt(w.m.position.x, w.m.position.z) + 1.3; }, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, young: YOUNG, press, glide, jolt, thud: v => { band?.hit('drum', 0, v); band?.hit('slap', 0, v * 0.35); },
   walkTo: p => { auto = p; }, face: a => { heading = a; }, view: a => { yaw = a; pitch = 0.2; idleLook = 0; }, land: () => { ride = auto = null; flying = false; grounded = true; }, air: () => flying, heading: () => heading, run: () => ++mapRun, mapRun: () => mapRun, hour: (...v) => v.length ? hour = v[0] : hour, stopNext: () => { next = null; }, mobile: MOBILE, calm, level, toast, rideTo, pairShot, warp, bag: bagBar, end: endCard, trailOff: () => { beam.visible = trail.visible = false; caption(''); }};
 homes = buildHomes(tools);
 starts();
 resize(); setup(); LIFE.fill(999); hour = 5.2; step(0.001, true); warm(); window.__ready = true; $('#title').classList.remove('wait'); $('#loadmsg').textContent = '못 다한 말을, 하늘 섬에 있는 그 사람에게 전해 드립니다.'; $('#starts').hidden = false;
-window.__world = {place: () => place, G, scene, renderer, camera, rings, music: () => band?.state(), roofAt, warm, step, pos, spots, hosts, words, mail, islets, H, slope, floorAt, giants, LIFE, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, begin, begin2, beginDay, days, live, rideTo, setup, homes, path: () => auto, press: go, glide, cam: (e, l) => { eye.set(...e); look.set(...l); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); U.uHero.value.copy(eye); for (const m of flora.meadow) { camera.getWorldDirection(v3); m.uC.value.set(eye.x + v3.x * m.S * 0.4, eye.z + v3.z * m.S * 0.4); } sky.drift(isleAt(eye.x, eye.z), 9); sky.drift(isleAt(eye.x, eye.z), 9); }, askMap, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; if ('flying' in o) { flying = o.flying; grounded = !flying; } idleLook = -99; }, info: () => renderer.info.render, state: () => ({quality, ratio, slow, flying, grounded, ride: ride?.t})}; // 브라우저 확인·디버깅용
+window.__world = {bori, place: () => place, G, scene, renderer, camera, rings, music: () => band?.state(), roofAt, warm, step, pos, spots, hosts, words, mail, islets, H, slope, floorAt, giants, LIFE, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, begin, begin2, beginDay, days, live, rideTo, setup, homes, path: () => auto, press: go, glide, cam: (e, l) => { eye.set(...e); look.set(...l); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); U.uHero.value.copy(eye); for (const m of flora.meadow) { camera.getWorldDirection(v3); m.uC.value.set(eye.x + v3.x * m.S * 0.4, eye.z + v3.z * m.S * 0.4); } sky.drift(isleAt(eye.x, eye.z), 9); sky.drift(isleAt(eye.x, eye.z), 9); }, askMap, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; if ('flying' in o) { flying = o.flying; grounded = !flying; } idleLook = -99; }, info: () => renderer.info.render, state: () => ({quality, ratio, slow, flying, grounded, ride: ride?.t})}; // 브라우저 확인·디버깅용
 if (!/[?&]manual/.test(location.search)) loop();
