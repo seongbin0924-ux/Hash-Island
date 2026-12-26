@@ -132,7 +132,9 @@ export function buildDoors(X) {
   const hums = {}, q = V();
   function through(free) { // 문을 걸어서 지나가면 이어진 정원으로
     if (!free || shut > 0 || !atHome() || pos.y > SKY + 6) return; const r = Math.hypot(pos.x, pos.z); if (Math.abs(r - RG) > 1.1) return; const a = Math.atan2(pos.z, pos.x), i = E.D.findIndex((_, i) => Math.abs(Math.atan2(Math.sin(a - doorAngle(i, E.t)), Math.cos(a - doorAngle(i, E.t)))) * RG < 1.8); if (i < 0) return;
-    const s = sfx(E, E.D[i]), id = headOf(s), p = sky.parts[id]; shut = 1.5; sky.sky.by[id].world(p.x, 0, -17, q); q.y = sky.floor(q.x, q.z, SKY + 10); X.warp(q, Math.PI / 2 - sky.angle(s), () => { caption(`${bits(i, E.t)}번 문은 ${s}번 ${josa(sky.names[id], '으로/로')} 이어져요`); setTimeout(() => { if (G.state === 'roam') caption(''); }, 3200); });
+    const s = sfx(E, E.D[i]), id = headOf(s), p = sky.parts[id]; shut = 1.5; // 끝이 좁은 정원은 앞쪽에 땅이 없으므로, 땅이 있는 데까지 안쪽으로 들어가서 내림
+    const isle = sky.sky.by[id], land = z => { isle.world(p.x, 0, z, q); return q.y = sky.floor(q.x, q.z, SKY + 10); };
+    let z = -17; while (z < -7 && land(z - 2) < SKY - 8) z++; if (land(z) < SKY - 8) return; X.warp(q, Math.PI / 2 - sky.angle(s), () => { caption(`${bits(i, E.t)}번 문은 ${s}번 ${josa(sky.names[id], '으로/로')} 이어져요`); setTimeout(() => { if (G.state === 'roam') caption(''); }, 3200); });
   }
   function update(dt, T) {
     if (stage === 'off') return; const free = G.state === 'roam' && !document.body.classList.contains('busy'); shut -= dt; sky.update(dt, T); for (const k of ALL) if (dreams[k].g.visible) dreams[k].spin(T); for (const k in where) if (!fly.has(k)) { sky.seat(where[k][0], where[k][1], dreams[k].at); dreams[k].at.y += Math.sin(T * 1.1 + dreams[k].t) * 0.16; }
