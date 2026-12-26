@@ -74,11 +74,11 @@ export function buildDoors(X) {
   // 문제: 끝 t자리로 문 찾기 → 꽉 찼으면 세 꿈을 나누는 가장 짧은 끝자리 u → 문을 늘려야 하는지
   async function quiz(k) {
     const at = hk(k, E.t), b = E.D[at], s = sfx(E, b), full = E.B[b].s.length >= 2, good = () => { tone(659, 0, 0.08); tone(784, 0.1, 0.08); }, bad = () => tone(196, 0, 0.07, 0.5); [5, 7, 9].forEach((s, i) => tone(SCALE[s], i * 0.09, 0.07));
-    await new Promise(done => view({title: `${k} 꿈은 어느 문으로 보낼까요?`, msg: `이름표는 ${name(k)}. 끝 ${E.t}자리와 번호가 같은 문을 골라요.`, mid: `<div class="env n">${k}</div>${tail(name(k), E.t)}`, pick: (i, e) => { if (+i !== at) { shake(e); bad(); tell(null, `${k}의 끝 ${E.t}자리는 ${tail(name(k), E.t)}이에요.`); return; } good(); done(); }}));
+    await new Promise(done => view({title: `${k} 꿈은 어느 문으로 보낼까요?`, msg: `이름표(키)는 ${name(k)}. 끝 ${E.t}자리와 번호가 같은 문(디렉토리)을 골라요.`, mid: `<div class="env n">${k}</div>${tail(name(k), E.t)}`, pick: (i, e) => { if (+i !== at) { shake(e); bad(); tell(null, `${k}의 끝 ${E.t}자리는 ${tail(name(k), E.t)}이에요.`); return; } good(); done(); }}));
     lock(); node(at).classList.add('hit'); node('g' + b).classList.add('lit'); const place = `${s}번 ${sky.names[headOf(s)]}`;
-    if (!full) { tell('정원에 자리가 있어요', `${bits(at, E.t)}번 문은 ${josa(place, '으로/로')} 이어져요.`); await press('꿈 보내기'); close(); return; }
+    if (!full) { tell('정원(버킷)에 자리가 있어요', `${bits(at, E.t)}번 문은 ${josa(place, '으로/로')} 이어져요.`); await press('꿈 보내기'); close(); return; }
     const all = [...E.B[b].s, k], look = n => mid(all.map(x => `<span class="trio"><b>${x}</b> ${tail(name(x), n)}</span>`).join('')); let u = E.B[b].u + 1; while (new Set(all.map(x => hk(x, u))).size < 2) u++; tone(220, 0.1, 0.09, 0.5); tone(233, 0.12, 0.07, 0.5); look(E.B[b].u);
-    tell(`${josa(place, '이/가')} 꽉 찼어요!`, '세 꿈을 정원 둘에 나눠 심어요. 끝에서 몇 자리까지 보면 나뉠까요? 가장 적은 자리를 골라요.');
+    tell(`${josa(place, '이/가')} 꽉 찼어요!`, '세 꿈을 정원(버킷) 둘에 나눠 심어요. 끝에서 몇 자리까지 보면 나뉠까요? 가장 적은 자리를 골라요.');
     await ask([2, 3, 4, 5].map(n => [`끝 ${n}자리`, n === u, n]), n => { bad(); look(n); tell(null, n < u ? `끝 ${n}자리는 셋 다 ${bits(hk(k, n), n)}이라서 나뉘지 않아요.` : `그렇게 많이 안 봐도 돼요. 더 적은 자리로도 나뉘어요.`); }); good(); look(u); const grow = u > E.t;
     tell(`맞아요, 끝 ${u}자리면 나뉘어요`, `그런데 문은 지금 끝 ${E.t}자리만 보고 있어요. 문을 어떻게 할까요?`);
     await ask([['문을 모두 2배로 늘리기', grow], ['문은 그대로 두고 정원만 나누기', !grow]], () => { bad(); tell(null, grow ? `문 번호는 ${E.t}자리인데 ${u}자리가 필요해요. 번호를 한 자리 늘리면 문도 2배가 돼요.` : `문 번호가 벌써 ${E.t}자리라서 끝 ${u}자리를 구별할 수 있어요.`); }); good();
@@ -124,7 +124,7 @@ export function buildDoors(X) {
     const run = G.run; G.state = 'over'; stage = 'end'; busy(true); quests.stop(); chipsUp(); if (atHome()) { D.cine = X.pairShot(mail); for (const [w, l] of FINALE) { await talk(w, l); if (run !== G.run) return; } }
     let t = 0; D.cine = {k: 1.2, cut: true, focus: V(0, SKY, 0), f(e, l, dt) { t += dt; const a = 0.75 + t * 0.03, r = tall() ? 250 : 182; e.set(Math.cos(a) * r, SKY + 52, Math.sin(a) * r); l.set(0, SKY - (tall() ? 30 : 24), 0); }}; caption(VISTA4); const at = {}; for (const k in where) { fly.add(k); at[k] = V(); sky.seat(where[k][0], where[k][1], at[k]); dreams[k].tag(0, false); }
     [2, 4, 5, 7, 9].forEach((s, i) => tone(SCALE[s], i * 0.3, 0.06, 4)); await tween(11, q => { Object.keys(at).forEach((k, i) => { const e = clamp((q - 0.06 - i * 0.02) / 0.78, 0, 1), p = at[k], w = 1 + e * 0.16; dreams[k].g.scale.setScalar(1 + smoothstep(q, 0.02, 0.2) * 2.6); dreams[k].at.set(p.x * w, p.y + Math.sin(Math.min(1, e * 1.5) * Math.PI) * 17 - e * e * e * 90, p.z * w); }); }); if (run !== G.run) return; caption('');
-    X.end({title: ENDING4, result: `문은 ${E.D.length}개, 정원은 ${E.B.length}곳. 꿈을 찾을 때는 언제나 문 하나와 정원 하나만 보면 돼요.`, table: `<table><tr><th></th><td>자리가 없으면</td><td>모두 찾을 때 들여다본 수</td></tr><tr><th>첫째 날 선형 탐사</th><td>옆 섬으로</td><td>편지 7통에 ${COST.one}번</td></tr><tr><th>둘째 날 체이닝</th><td>부속 섬을 이음</td><td>이웃 7명에 ${COST.two}번</td></tr><tr><th>셋째 날 linear</th><td>차례인 섬이 갈라짐</td><td>별 13개에 ${COST.three}곳</td></tr><tr><th>넷째 날 extendible</th><td>그 정원이 바로 나뉨</td><td><b class="d">꿈 ${ALL.length}개에 ${ALL.length}곳</b></td></tr></table>`,
+    X.end({title: ENDING4, result: `문(디렉토리)은 ${E.D.length}개, 정원(버킷)은 ${E.B.length}곳. 꿈을 찾을 때는 언제나 문 하나와 정원 하나만 보면 돼요.`, table: `<table><tr><th></th><td>자리가 없으면</td><td>모두 찾을 때 들여다본 수</td></tr><tr><th>첫째 날 선형 탐사</th><td>옆 섬으로</td><td>편지 7통에 ${COST.one}번</td></tr><tr><th>둘째 날 체이닝</th><td>부속 섬을 이음</td><td>이웃 7명에 ${COST.two}번</td></tr><tr><th>셋째 날 linear</th><td>차례인 섬이 갈라짐</td><td>별 13개에 ${COST.three}곳</td></tr><tr><th>넷째 날 extendible</th><td>그 정원이 바로 나뉨</td><td><b class="d">꿈 ${ALL.length}개에 ${ALL.length}곳</b></td></tr></table>`,
       lesson: `이 방법이 extendible hashing이에요. 줄이 생기지 않아 찾기가 빠른 대신, 문(디렉토리)이 한꺼번에 2배로 늘어요. 오늘 문은 ${1 << 2}개에서 ${E.D.length}개가 됐지만, 그때마다 옮긴 꿈은 나뉜 정원의 것뿐이었어요.`, again: '넷째 날 다시 하기'});
   }
 

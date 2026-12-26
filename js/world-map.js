@@ -18,7 +18,7 @@ export const CLOUD = -62; // 구름바다 높이
 export const sector = (x, z) => Math.hypot(x, z) < 240 ? HUB : ((Math.round((Math.atan2(z, x) + Math.PI / 2) / (Math.PI * 2 / B)) % B) + B) % B;
 export const coast = (k, a) => isles[k].R * (1 + 0.09 * Math.sin(3 * a + k) + 0.055 * Math.sin(5 * a + 2 * k) + 0.03 * Math.sin(9 * a + 3 * k) + 0.012 * Math.sin(23 * a));
 // 섬 가장자리까지 남은 거리. 0보다 작으면 섬 밖(하늘)
-// 이웃이 늘면 넓어지는 땅(둘째 날): 섬 i의 a 방향 해안이 바깥으로 부풀어 오름. on: 지금 넓어져 있는지
+// 공사로 넓어지는 땅(둘째 날): 섬 i의 a 방향 해안이 바깥으로 부풀어 오름. on: 지금 넓어져 있는지
 export const REACH = 38, SPREAD = 0.46, lobes = [];
 export const swell = (q, a) => { const d = Math.abs(Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a))) / SPREAD; return d < 1 ? REACH * (1 - d * d) ** 1.6 * (1 + 0.10 * Math.sin(a * 17 + q.i)) : 0; };
 const coastNow = (k, a) => { let r = coast(k, a); for (const q of lobes) if (q.on && q.i === k) r += swell(q, a); return r; };
@@ -84,8 +84,10 @@ export function stamp(map, x, z, r, f) { // 지도에 둥근 자국 남기기 (�
 // ---------- 길: 광장에서 우체국 쪽 절벽, 바깥 전망대, 연못으로 ----------
 const roadPts = [];
 // 부속 섬 자리(둘째 날): 섬 i의 우체국 반대쪽 절벽에서 다리를 건너면 있다. at: 다리가 시작되는 곳, x·z: 부속 섬 가운데
-export const annexSite = i => { const s = isles[i], a = angle(i) + 0.33, c = Math.cos(a), d = Math.sin(a), r = 15, e = coast(i, a) - 5, L = 27; return {i, a, c, d, r, L, at: {x: s.x + c * e, z: s.z + d * e}, x: s.x + c * (e + L + r - 2), z: s.z + d * (e + L + r - 2)}; };
-export const ANNEX = [1].map(annexSite);
+export const annexSite = i => { const s = isles[i], a = angle(i) + 0.33, c = Math.cos(a), d = Math.sin(a), r = 15, e = coast(i, a) - 5, L = 27; return {i, n: 0, a, c, d, r, L, at: {x: s.x + c * e, z: s.z + d * e}, x: s.x + c * (e + L + r - 2), z: s.z + d * (e + L + r - 2)}; };
+// 부속 섬 뒤에 또 이어지는 부속 섬. n: 체인에서 몇 번째 부속 섬인지. 집을 피해 옆으로 꺾어서 놓음
+const annexNext = p => { const a = p.a + 0.78, c = Math.cos(a), d = Math.sin(a), r = 15, e = 11.5, L = 25; return {i: p.i, n: p.n + 1, a, c, d, r, L, at: {x: p.x + c * e, z: p.z + d * e}, x: p.x + c * (e + L + r - 2), z: p.z + d * (e + L + r - 2)}; };
+export const ANNEX = [1].flatMap(i => { const one = annexSite(i); return [one, annexNext(one)]; }); // 1번 섬에는 1, 8, 15번이 살아서 부속 섬이 둘 필요함
 export const spots = isles.map(s => { // 섬마다 이름 붙은 자리
   const home = s.i === HUB ? 1.2 : angle(s.i) + Math.PI, at = (a, k) => { const r = coast(s.i, a) * k; return {x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r}; };
   const p = ponds.find(q => q.k === s.i), far = home + (s.i % 2 ? 2.5 : -2.4);
@@ -95,11 +97,11 @@ spots.forEach((s, i) => [s.gate, s.view, s.pond].filter(Boolean).forEach((q, n) 
   const dx = q.x - s.x, dz = q.z - s.z, L = Math.hypot(dx, dz), m = Math.ceil(L);
   for (let k = 0; k <= m; k++) { const u = k / m, o = Math.sin(u * Math.PI * 2 + i + n) * 7 * Math.sin(u * Math.PI), x = s.x + dx * u - dz / L * o, z = s.z + dz * u + dx / L * o; roadPts.push([x, z]); stamp(dirt, x, z, 3.1, (v, t) => Math.max(v, 1 - smoothstep(t, 0.35, 1))); }
 }));
-for (const q of ANNEX) { const s = isles[q.i], L = Math.hypot(q.at.x - s.x, q.at.z - s.z); for (let k = 8; k < L; k++) { const x = s.x + q.c * k, z = s.z + q.d * k; roadPts.push([x, z]); stamp(dirt, x, z, 2.7, (v, t) => Math.max(v, 1 - smoothstep(t, 0.35, 1))); } }
-// 새 이웃이 들어오는 집 두 채의 방향(world-build.js의 집 자리)과 그 앞마당. 풀이 사람을 가리지 않게 흙으로 둠
+for (const q of ANNEX) { if (q.n) continue; const s = isles[q.i], L = Math.hypot(q.at.x - s.x, q.at.z - s.z); for (let k = 8; k < L; k++) { const x = s.x + q.c * k, z = s.z + q.d * k; roadPts.push([x, z]); stamp(dirt, x, z, 2.7, (v, t) => Math.max(v, 1 - smoothstep(t, 0.35, 1))); } }
+// 섬에 서 있는 집 두 채의 방향(world-build.js의 집 자리)과 그 앞마당. 풀이 사람을 가리지 않게 흙으로 둠
 export const DOOR = [-0.62, 0.66];
 for (let i = 0; i < 7; i++) for (const da of DOOR) { const s = spots[i], c = Math.cos(angle(i) + da), d = Math.sin(angle(i) + da); for (const [r, t] of [[11.6, -2.4], [11.8, 0], [11.6, 1.6]]) stamp(dirt, s.x + c * r - d * t, s.z + d * r + c * t, 2.8, (v, q) => Math.max(v, 1 - smoothstep(q, 0.45, 1))); }
-// 넓어질 자리: 길·연못·전망대·부속 섬에서 가장 먼 방향. 이웃을 한 명 받을 때마다 하나씩 쓰므로 섬마다 필요한 만큼만 둠
+// 넓어질 자리: 길·연못·전망대·부속 섬에서 가장 먼 방향.
 for (const [i, n] of [[1, 2], [3, 1], [4, 1], [5, 1], [6, 1]]) for (let k = 0; k < n; k++) {
   const s = isles[i], p = spots[i], far = [p.gate, p.view, p.pond].filter(Boolean).map(q => Math.atan2(q.z - s.z, q.x - s.x)).concat(ANNEX.filter(q => q.i === i).map(q => q.a), lobes.filter(q => q.i === i).map(q => q.a));
   let best = null; for (let t = 0; t < 63; t++) { const a = t * 0.1, R = coast(i, a) - 14, h = H(s.x + Math.cos(a) * R, s.z + Math.sin(a) * R) - s.y, gap = Math.min(...far.map(b => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))))), v = Math.min(gap, 0.9) - Math.abs(h) * 0.02; if (!best || v > best.v) best = {v, a}; }

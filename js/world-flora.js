@@ -370,6 +370,7 @@ export function sprout(tg, tc, cg, kind, cc, o, ready) { // u.value 0→1에 따
   for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; } // SOUL: 자라는 동안에도 제 색
   return {u, meshes: [t, c]};
 }
+export const YOUNG = 0.58; // 첫째 날에 자라는 어린나무의 키
 export function buildGiants(scene) {
   const round = (y, w, h) => [[0, y, 0, w * 1.05, h], [w * 0.95, y - w * 0.42, w * 0.3, w * 0.76, h], [-w * 0.9, y - w * 0.40, w * 0.45, w * 0.78, h], [w * 0.1, y - w * 0.52, -w * 0.98, w * 0.78, h], [w * 0.45, y + w * 0.42, -w * 0.4, w * 0.66, h], [-w * 0.5, y + w * 0.46, w * 0.1, w * 0.66, h], [w * 0.3, y - w * 0.56, w * 0.98, w * 0.68, h]];
   const palmAt = [[0, 0, 13, 0.1], [3.2, 1.4, 10.5, 2.1], [-2.8, 1.8, 9.4, 4]];
@@ -389,7 +390,7 @@ export function buildGiants(scene) {
     // 가지에 걸린 작은 등불
     const P = [], n = i === 4 ? 26 : 46; for (let k = 0; k < n; k++) { const q = Math.floor(rnd() * cg.attributes.position.count); P.push(new THREE.SphereGeometry(0.17, 8, 6).translate(cg.attributes.position.getX(q) * 1.02, cg.attributes.position.getY(q) - 0.7, cg.attributes.position.getZ(q) * 1.02)); }
     const bulbs = new THREE.Mesh(mergeGeometries(P), new THREE.MeshBasicMaterial({color: '#ffd9a0'})); g.add(bulbs);
-    cg.computeBoundingBox(); return {g, bulbs, u, top: cg.boundingBox.max.y * k, size: 0}; // size 0→1: 자란 정도
+    cg.computeBoundingBox(); const high = cg.boundingBox.max.y * k; return {g, bulbs, u, top: high, size: 0, tall(v) { this.v = v; this.top = high * v; g.scale.setScalar(k * v); }}; // size 0→1: 자란 정도. tall(v): 나무의 키. 첫째 날에는 어린나무(YOUNG)이고 둘째 날부터 다 큰 나무(1)
   });
   // 큰 나무 아래의 빛은 하나만 두고 가까운 나무로 옮겨 다님. 빛의 개수가 바뀌면 모든 재질을 다시 컴파일하느라 화면이 멈추므로, 숨긴 그룹 안에 두지 않음
   list.light = new THREE.PointLight('#ffffff', 0, 52, 1.4); scene.add(list.light); return list;

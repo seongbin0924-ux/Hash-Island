@@ -83,12 +83,12 @@ export function buildStars(X) {
   function quiz(k, run) {
     return new Promise(done => {
       const at = lhAddr(L, k), low = hk(k, L.r), full = L.B[at].s.length >= 2, two = low < L.q; [5, 7, 9].forEach((s, i) => tone(SCALE[s], i * 0.09, 0.07));
-      view(`${k} 별은 어느 섬에 걸까요?`, two ? `끝 ${L.r}자리는 ${bits(low, L.r)}. 그런데 그 섬은 벌써 갈라졌어요. 한 자리 더 봐서 끝 ${L.r + 1}자리로 찾아요.` : `이름표는 ${name(k)}. 끝 ${L.r}자리와 번호가 같은 섬을 골라요.`, k, (i, b) => {
+      view(`${k} 별은 어느 섬에 걸까요?`, two ? `끝 ${L.r}자리는 ${bits(low, L.r)}. 그런데 그 섬은 벌써 갈라졌어요. 한 자리 더 봐서 끝 ${L.r + 1}자리로 찾아요.` : `이름표(키)는 ${name(k)}. 끝 ${L.r}자리와 번호가 같은 섬(버킷)을 골라요.`, k, (i, b) => {
         i = +i; if (i !== at) { shake(b); tone(196, 0, 0.07, 0.5); tell(null, two && (i & ((1 << L.r) - 1)) === low ? `끝 ${L.r + 1}자리까지 보면 ${tail(name(k), L.r + 1)}이에요. 번호가 ${bits(at, L.r + 1)}인 쪽이에요.` : `${k}의 끝 ${width(L, at)}자리는 ${tail(name(k), width(L, at))}이에요.`); return; }
         tone(659, 0, 0.08); tone(784, 0.1, 0.08); lock(); node(at).classList.add('hit'); if (!full) { tell(`${num(L, at)}번 섬에 자리가 있어요`, `${tail(name(k), width(L, at))}이니까 ${josa(sky.names[at], '이에요/예요')}.`); button(['별 보내기', () => { close(); done(run === G.run); }]); return; }
         // 자리가 넘침
         const c = node(at); c.querySelectorAll('.rooms').forEach(e => e.remove()); c.insertAdjacentHTML('beforeend', chips([...L.B[at].s, ...L.B[at].o, k], 2, k)); tone(220, 0.2, 0.09, 0.5); tone(233, 0.22, 0.07, 0.5); spot();
-        tell(`${num(L, at)}번 섬이 꽉 찼어요! 어느 섬이 갈라질까요?`, `별은 우선 줄에 매달려요. ${log.length ? '등대 불빛이 다음 차례인 섬을 가리키고 있어요.' : '등대를 봐요. 불빛이 가리키는 섬 하나만 둘로 갈라져요.'}`);
+        tell(`${num(L, at)}번 섬이 꽉 찼어요! 어느 섬이 갈라질까요?`, `별은 우선 줄(체인)에 매달려요. ${log.length ? '등대 불빛이 다음 차례인 섬을 가리키고 있어요.' : '등대를 봐요. 불빛이 가리키는 섬 하나만 둘로 갈라져요.'}`);
         for (const e of document.querySelectorAll('#ring button')) { e.disabled = false; e.onclick = () => { const j = +e.dataset.i; if (j !== L.q) { shake(e); tone(196, 0, 0.07, 0.5); tell(null, j === at ? `넘친 섬이 아니라 차례가 된 섬이 갈라져요. 지금 차례는 q = ${L.q}, 불빛이 가리키는 섬이에요.` : `차례는 0번부터 하나씩 돌아와요. 지금은 q = ${L.q}예요.`); return; } lock(); node(j).classList.add('hit'); tone(659, 0, 0.08); tone(880, 0.1, 0.08); tell(`맞아요, ${num(L, j)}번 섬 차례예요`, j === at ? '마침 넘친 섬의 차례였네요!' : `넘친 섬은 ${num(L, at)}번이지만, 차례가 된 ${num(L, j)}번 섬이 갈라져요.`); button(['보러 가기', () => { close(); done(run === G.run); }]); }; }
       });
     });
@@ -119,7 +119,7 @@ export function buildStars(X) {
   async function finish() {
     const run = G.run; G.state = 'over'; stage = 'end'; busy(true); quests.stop(); chipsUp(); X.lamps.m.visible = true; X.lamps.u.uRise.value = 0; const c = V(0, SKY, 0); let t = 0; D.cine = {k: 1.2, cut: true, focus: c, f(e, l, dt) { t += dt; const a = 2.2 + t * 0.03, r = tall() ? 205 : 148; e.set(Math.cos(a) * r, SKY + 44, Math.sin(a) * r); l.set(0, SKY - (tall() ? 22 : 15), 0); }}; caption(VISTA3); await wait(8); if (run !== G.run) return; caption('');
     const cols = log.map(g => `<td>${bits(g.i, 2)}번</td>`).join(''), row = (n, f) => `<tr><th>${n}</th>${log.map(g => `<td>${f(g)}</td>`).join('')}</tr>`;
-    X.end({title: ENDING3, result: '섬이 넓어질 때마다 이름표를 다시 본 별의 수예요.', table: `<table><tr><th>갈라진 섬</th>${cols}</tr>${row('차례인 섬만 (오늘)', g => `<b class="d">${g.n}개</b>`)}${row('별섬 전체가 이사했다면', g => `${g.all}개`)}</table>`,
+    X.end({title: ENDING3, result: '섬이 넓어질 때마다 이름표를 다시 본 별의 수예요.', table: `<table><tr><th>갈라진 섬(버킷)</th>${cols}</tr>${row('차례인 섬만 (오늘)', g => `<b class="d">${g.n}개</b>`)}${row('별섬 전체가 이사했다면', g => `${g.all}개`)}</table>`,
       lesson: '이 방법이 linear hashing이에요. 넘친 섬이 아니라 차례(q)인 섬을 하나씩만 가르기 때문에, 한 번에 옮기는 별이 적어요. 대신 차례가 올 때까지는 별이 줄(overflow 체인)에 매달려 기다려요.', next: '넷째 날로: 하늘 문', again: '셋째 날 다시 하기'});
   }
 

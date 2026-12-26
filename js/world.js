@@ -12,7 +12,7 @@ import {Lens} from './world-lens.js';
 import {probe} from './hashing.js';
 import {B, HUB, CLOUD, U, H, slope, isles, spots, ponds, angle, coast, isleAt, lifeAt, sector, rnd} from './world-map.js';
 import {buildSky, buildAir, setLight} from './world-sky.js';
-import {buildFlora, buildGiants, TINT, TREE_NAME} from './world-flora.js';
+import {buildFlora, buildGiants, TINT, TREE_NAME, YOUNG} from './world-flora.js';
 import {buildRite, buildScore, growth, quake, BEAT} from './world-bloom.js';
 import {buildMusic} from './world-music.js';
 import {roofAt, roofs} from './world-roof.js';
@@ -25,7 +25,7 @@ import {buildStars} from './world-linear.js';
 import {buildDoors} from './world-extend.js';
 import {SKY} from './world-isles.js';
 import {KEYS, LETTERS, ISLE_NAME, ISLE_LINE, INTRO, FOLK, GREY, CHIEF, UNSAID, ENDING, AFTER, GRANDMA_AFTER} from './world-story.js';
-import {INTRO2, CHIEF2} from './world-story2.js';
+import {CHIEF2} from './world-story2.js';
 import {INTRO3, CHIEF3} from './world-story3.js';
 import {INTRO4, CHIEF4} from './world-story4.js';
 
@@ -88,7 +88,10 @@ function people(dt, T) {
     if (close && !c.near) { c.near = true; c.line = (c.line + 1) % c.say.length; } if (d > 10) c.near = false;
   }
   if (grannyT >= 0) { // 정우에게 걸어오는 할머니
+    const with2 = G.ch > 1 ? homes.granny() : undefined; // 둘째 날에 정우가 이사하면 따라감
+    if (with2 === null) granny.root.visible = false; else if (with2) { granny.root.visible = Math.hypot(with2.x - pos.x, with2.z - pos.z) < 130; granny.face.set('warm', dt, T); granny.root.position.set(with2.x, floorAt(with2.x, with2.z), with2.z); granny.root.rotation.y = with2.ry; } else {
     grannyT = Math.min(1, grannyT + dt / 4.5); const h = hosts[6], s = spots[6], e = 1 - (1 - grannyT) ** 2, a = s.home - 0.25, x = lerp(s.x + Math.cos(s.home - 1.6) * 9, s.x + Math.cos(a) * 6.5, e), z = lerp(s.z + Math.sin(s.home - 1.6) * 9, s.z + Math.sin(a) * 6.5, e); granny.root.visible = Math.hypot(x - pos.x, z - pos.z) < 130; granny.face.set('warm', dt, T); granny.root.position.set(x, floorAt(x, z) + Math.abs(Math.sin(grannyT * 24)) * 0.03 * (grannyT < 1), z); granny.root.rotation.y = grannyT < 1 ? Math.atan2(h.o.x - x, h.o.z - z) : Math.PI / 2 - s.home - 0.5;
+    }
   }
 }
 
@@ -146,7 +149,7 @@ const ticks = Array.from({length: B + 1}, (_, i) => { const e = document.createE
 const SHORT = [...'눈벚단바별밀은']; // 셋째 날부터는 섬 번호를 쓰지 않으므로 나침반과 지도에 한 글자로
 const nums = i => G.ch > 2 ? '' : G.ch === 2 ? homes.nums(i) : G.T[i] ?? '';
 function hud() {
-  $('#num').textContent = KEYS[Math.min(G.n, KEYS.length - 1)]; $('#num').hidden = !['carry', 'seek'].includes(G.state); $('#count').textContent = `${G.words} / ${words.length}`;
+  $('#num').textContent = G.ch === 2 ? homes.key() : KEYS[Math.min(G.n, KEYS.length - 1)]; $('#num').hidden = !['carry', 'seek'].includes(G.state); $('#count').textContent = `${G.words} / ${words.length}`;
   tags.forEach((t, i) => { t.el.innerHTML = `<b>${G.ch > 2 ? '' : i + '번 '}${ISLE_NAME[i]}</b>` + (nums(i) ? `<em style="background:${TINT[i]}">${nums(i)}</em>` : '') + '<small></small>'; ticks[i].innerHTML = (G.ch > 2 ? SHORT[i] : i) + (nums(i) ? `<u style="background:${TINT[i]}"></u>` : ''); });
 }
 
@@ -176,7 +179,7 @@ function roamMap(marks, hub, msg) {
 const cell = i => $(`#ring button[data-i="${i}"]`);
 function askMap() {
   if (G.state !== 'seek') return; if (G.ch === 2) { homes.ask(); return; } const k = KEYS[G.n], L = LETTERS[k], run = ++mapRun; G.state = 'ask'; G.path = probe(G.T, k, B, 'lin').path; G.wrong = 0; busy(true); next = null; [5, 7, 9].forEach((s, i) => tone(SCALE[s], i * 0.09, 0.07));
-  $('#map').hidden = false; $('#mapgo').hidden = true; $('#mapq').textContent = `${k}번 편지는 몇 번 섬으로 갈까요?`; $('#mapm').textContent = `${k} ÷ ${B}의 나머지가 섬 번호예요. 섬을 눌러 보세요.`;
+  $('#map').hidden = false; $('#mapgo').hidden = true; $('#mapq').textContent = `${k}번 편지는 몇 번 섬으로 갈까요?`; $('#mapm').textContent = `번호(키) ${k} ÷ ${B}의 나머지가 섬(버킷) 번호예요. 섬을 눌러 보세요.`;
   const home = G.path[0], end = G.path[G.path.length - 1], pick = (i, b) => {
     if (i !== home) { G.wrong++; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); tone(196, 0, 0.07, 0.5); $('#mapm').textContent = k < B ? `${k}은(는) 7보다 작아서 7로 나누면 ${k}이(가) 그대로 남아요.` : `${k} = 7 × ${Math.floor(k / B)} + ? 남는 수를 찾아 보세요.`; return; }
     tone(659, 0, 0.08); tone(784, 0.1, 0.08); cell(i).classList.add('hit');
@@ -201,7 +204,7 @@ function askMap() {
 function depart() { const k = KEYS[G.n], L = LETTERS[k]; $('#map').hidden = true; busy(false); G.at = G.path[G.path.length - 1]; G.steps += G.path.length; G.state = 'carry'; cargo.visible = true; mailLetter.visible = false; beam.visible = trail.visible = true; const p = hosts[G.at]; beam.position.set(p.x, floorAt(p.x, p.z), p.z); hud(); say(`${L.to}에게 가는 편지`, `${G.at}번 ${ISLE_NAME[G.at]}. ${MOBILE ? '날기 버튼을 누르고 있으면 떠올라요.' : 'Space를 누르고 있으면 날아올라요.'} 빛을 따라가요.`, '바람 타고 가기', glide); }
 $('#mapb').onclick = () => { if (!['seek', 'carry', 'over', 'roam'].includes(G.state) || document.body.classList.contains('busy')) return; // 엔딩 장면에서 M을 눌러 화면이 풀리지 않게
   if (G.ch > 2) { live().map(roamMap); return; }
-  busy(true); $('#map').hidden = false; drawMap(null, null); $('#mapq').textContent = '하늘 섬 지도'; $('#mapm').textContent = G.ch === 2 ? '아래 칸은 섬에 지은 집이에요. 선으로 이어진 칸은 부속 섬이에요.' : '숫자는 섬 번호, 아래 칸은 편지함이에요.'; const b = $('#mapgo'); b.hidden = false; b.textContent = '지도 접기'; b.onclick = () => { $('#map').hidden = true; busy(false); }; };
+  busy(true); $('#map').hidden = false; drawMap(null, null); $('#mapq').textContent = '하늘 섬 지도'; $('#mapm').textContent = G.ch === 2 ? '섬(버킷)마다 집은 한 채예요. 점선으로 이어진 칸은 부속 섬(체인), 흐린 칸은 밀려나서 사는 분이에요.' : '숫자는 섬(버킷) 번호, 아래 칸은 편지함이에요.'; const b = $('#mapgo'); b.hidden = false; b.textContent = '지도 접기'; b.onclick = () => { $('#map').hidden = true; busy(false); }; };
 
 // 바람 타고 가기: 받는 분 앞까지 바람길을 따라 저절로 날아감. 움직이면 바로 직접 날기로 바뀜
 const who = () => G.ch > 1 ? live().who() : LETTERS[KEYS[G.n]].to + '에게 가는 편지', dest = () => G.ch > 1 ? live().goal : hosts[G.at];
@@ -235,7 +238,7 @@ async function deliver() {
   cargo.visible = false; c.reading = true; shot.close = 1; await read(L); if (run !== G.run) return; c.reading = false; c.warm = true; shot.close = 0.6;
   await talk(L.who, L.reply, n => { if (k === 10 && n === 3) grannyT = 0; if (k === 10 && n >= 3) shot.close = 0.1; }); if (run !== G.run) return;
   acting = null; shot = null; G.T[i] = k; G.n++; G.state = 'bloom'; c.say = [AFTER[k]]; c.line = 0; hud(); save(); const h0 = hour, g = giants[i], p = U.uPulse.value; show = {i, t: 0, p: 0, yaw: Math.PI / 2 - a + 0.45}; p.set(s.x, s.z, 0, 0); g.g.visible = true; g.size = 0.001; rite.start(s.x, H(s.x, s.z), s.z, g.top, TINT[i]); score?.start();
-  caption(`${ISLE_NAME[i]}에 ${TREE_NAME[i]}가 자라요` + (G.n > 1 && !MOBILE ? ' (Space를 누르고 있으면 빨리)' : ''));
+  caption(`${ISLE_NAME[i]}에 어린 ${TREE_NAME[i]}가 자라요` + (G.n > 1 && !MOBILE ? ' (Space를 누르고 있으면 빨리)' : ''));
   let said = false; await tween(16, t => { // 별밤처럼 고요해짐 → 땅이 갈라지며 뿌리와 돌이 솟음 → 줄기가 하늘로 뻗음 → 숨죽임 → 잎이 터짐(BEAT.peak) → 빛의 고리가 번지며 섬이 살아남
     const w = clamp((t - BEAT.peak) / 0.40, 0, 1), e = 1 - (1 - w) ** 2.2; g.size = Math.max(0.001, growth(t)); rite.set(t, eye); score?.set(t); if (show) show.p = t; jolt(quake(t), true);
     hush = smoothstep(t, 0, 0.09) * (1 - smoothstep(t, BEAT.peak, BEAT.peak + 0.16)); renderer.toneMappingExposure = 1.2 + (t < BEAT.peak ? -0.16 * smoothstep(t, 0.44, BEAT.low) : 0.75 * Math.exp(-(t - BEAT.peak) * 42));
@@ -252,12 +255,12 @@ function newMail(i) { // 종이학이 다음 편지를 물고 옴
 }
 async function finish() {
   const run = G.run; G.state = 'over'; busy(true); lamps.m.visible = true; lamps.u.uRise.value = 0; G.vista = true; caption('하고 싶었던 말들이 등불이 되어 하늘로 올라가요'); await wait(11); if (run !== G.run) return; caption(''); $('#end').hidden = false; $('#endh').textContent = ENDING; $('#result').textContent = '오늘 밤 세상에서는 별이 조금 더 많이 보일 거예요.' + (G.words ? ` 너구리는 못 다한 말도 ${G.words}개 들어 주었어요.` : '');
-  $('#table').hidden = true; $('#day2').hidden = false; $('#day2').textContent = '둘째 날로: 새 이웃'; $('#again').textContent = '처음부터 다시'; $('#lesson').textContent = `오늘 배운 것: 편지 7통을 넣으며 편지함을 ${G.steps}번 확인했어요. 1, 4, 5번은 한 번에 들어갔지만 10번은 네 번이나 확인했죠. 찬 칸이 한데 뭉칠수록 빈자리를 찾는 길이 길어지는 것, 이것이 선형 탐사의 클러스터링이에요.`;
+  $('#table').hidden = true; $('#day2').hidden = false; $('#day2').textContent = '둘째 날로: 이사하는 날'; $('#again').textContent = '처음부터 다시'; $('#lesson').textContent = `오늘 배운 것: 편지 7통을 넣으며 편지함을 ${G.steps}번 확인했어요. 1, 4, 5번은 한 번에 들어갔지만 10번은 네 번이나 확인했죠. 찬 칸이 한데 뭉칠수록 빈자리를 찾는 길이 길어지는 것, 이것이 선형 탐사의 클러스터링이에요.`;
 }
 function caption(t) { const c = $('#caption'); if (t) c.textContent = t; c.style.opacity = t ? 1 : 0; }
 function setup(n = 0, got = []) { // n통까지 배달한 상태로 시작
   for (const d of Object.values(days)) d.clear(); bagBar(''); G.ch = 1; homes.clear(); for (const c of cast) { Object.assign(c, c.o, {mood: null, lock: false}); c.m.root.position.set(c.x, floorAt(c.x, c.z), c.z); } G.run++; mapRun++; tweens.length = 0; next = null; Object.assign(G, {T: Array(B).fill(null), n: 0, steps: 0, at: -1, words: 0, vista: false}); for (const k of KEYS.slice(0, n)) { const r = probe(G.T, k, B, 'lin'); G.T[r.at] = k; G.steps += r.path.length; G.n++; }
-  giants.forEach((g, i) => { g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
+  giants.forEach((g, i) => { g.tall(YOUNG); g.size = G.T[i] != null ? 1 : 0; g.g.visible = !!g.size; }); hosts.forEach((c, i) => { const k = c.key; c.say = [G.T[i] != null ? AFTER[k] : LETTERS[k].ask]; c.line = 0; c.reading = c.warm = false; }); grannyT = G.T[6] != null ? 1 : -1; granny.root.visible = false; words.forEach((w, i) => { w.got = !!got[i]; w.m.visible = !w.got; G.words += w.got; });
   hour = Math.min(n, 7); show = shot = acting = ride = auto = null; U.uPulse.value.w = 0; pos.set(0, floorAt(0, 7), 7); vel.set(0, 0, 0); heading = Math.PI; yaw = 0; pitch = 0.16; flying = false; grounded = true; cargo.visible = beam.visible = trail.visible = lamps.m.visible = false; mail.x = 1.9; mail.z = 1.2; mail.t = 1; mail.up = mail.from = null; mailLetter.visible = true; calmDown(); revive(); for (const q of ['#map', '#talk', '#letter', '#end']) $(q).hidden = true; caption(''); hud();
 }
 // 시작 장면 넘기기: 화면을 누르거나 Space를 누르면 다음 줄로, 건너뛰기 버튼이나 Esc는 우체국장 이야기까지 한꺼번에
@@ -274,14 +277,14 @@ async function begin(n, got) {
   if (!n) for (const [i, l] of INTRO.entries()) { if (i === 0) LIFE.fill(210); if (i === 2) tween(5, t => { for (let k = 0; k < B; k++) LIFE[k] = 210 * (1 - t); LIFE[HUB] = lerp(210, hubLife(0), t); }); await narrate(l, 4.1, 0.9); if (run !== G.run) return; } else await wait(2.5); if (run !== G.run) return;
   await landing(2.6); if (run !== G.run) return; if (!n) { await talk('종이학 우체국장', CHIEF); if (run !== G.run) return; } start();
 }
-async function begin2(n = 0) { // 둘째 날: 새 이웃 n명까지 입주한 상태로 시작
-  audio(); setup(B, load()?.w ?? []); G.ch = 2; G.n = n; homes.reset(n); hour = Math.min(n, 7); const run = G.run; leaveTitle(); busy(true); hud(); G.state = 'intro'; intro = 0; const start = () => { opening(null); homes.next(); }; opening(start);
-  if (!n) { for (const l of INTRO2) { await narrate(l, 3.2, 0.7); if (run !== G.run) return; } if (hurry) await landing(0); } else await wait(4.5); if (run !== G.run) return;
+async function begin2(n = 0) { // 둘째 날: n번째 일(이사 셋, 찾기 일곱)까지 마친 상태로 시작
+  audio(); setup(B, load()?.w ?? []); G.ch = 2; G.n = n; if (n) homes.reset(n); hour = n / homes.total * 7; const run = G.run; leaveTitle(); busy(true); hud(); G.state = 'intro'; intro = 0; const start = () => { opening(null); if (!n) { homes.reset(0); hour = 0; } homes.next(); }; opening(start);
+  if (!n) { await homes.prologue(); if (run !== G.run) return; homes.reset(0); hour = 0; intro = 0.62; snapNext = true; await landing(2.8); } else await wait(4.5); if (run !== G.run) return;
   if (!n) { await talk('종이학 우체국장', CHIEF2); if (run !== G.run) return; } start();
 }
 // 셋째·넷째 날: 이웃이 모두 입주한 세상에서 자유롭게 다님. d: 저장된 진행
 async function beginDay(ch, d = null) {
-  const [build, INTRO_N, CHIEF_N] = DAYS[ch]; audio(); $('#veil').classList.add('on'); if (!days[ch]) { await new Promise(f => setTimeout(f, 260)); days[ch] = build(tools); fresh = true; } setup(B, load()?.w ?? []); G.ch = 2; G.n = B; homes.reset(B); G.ch = ch; const D = days[ch]; D.reset(d); hud(); if (fresh) { fresh = false; warm(); } $('#veil').classList.remove('on');
+  const [build, INTRO_N, CHIEF_N] = DAYS[ch]; audio(); $('#veil').classList.add('on'); if (!days[ch]) { await new Promise(f => setTimeout(f, 260)); days[ch] = build(tools); fresh = true; } setup(B, load()?.w ?? []); G.ch = 2; G.n = B; homes.reset(homes.total); G.ch = ch; const D = days[ch]; D.reset(d); hud(); if (fresh) { fresh = false; warm(); } $('#veil').classList.remove('on');
   const run = G.run; leaveTitle(); busy(true); G.state = 'intro'; intro = 0; mailLetter.visible = false; const start = () => { opening(null); D.begin(); }; opening(start);
   if (!d) { for (const l of INTRO_N) { await narrate(l, 3.2, 0.7); if (run !== G.run) return; } if (hurry) await landing(0); } else await wait(3.5); if (run !== G.run) return;
   if (!d) { await talk('종이학 우체국장', CHIEF_N); if (run !== G.run) return; } start();
@@ -289,7 +292,7 @@ async function beginDay(ch, d = null) {
 let fresh = false; const DAYS = {3: [buildStars, INTRO3, CHIEF3], 4: [buildDoors, INTRO4, CHIEF4]};
 $('#day2').onclick = () => { if (G.ch === 1) begin2(); else beginDay(G.ch + 1); };
 $('#again').onclick = () => { if (G.ch > 2) { beginDay(G.ch); return; } if (G.ch === 2) { begin2(); return; } try { localStorage.removeItem('hashisland.letters'); } catch { /* 저장이 막힌 곳 */ } begin(0, []); };
-$('#stay').onclick = () => { G.vista = false; $('#end').hidden = true; busy(false); hud(); if (G.ch > 2) { live().stay(); return; } say(...G.ch === 2 ? ['이웃이 모두 입주했어요', '부속 섬에도 놀러 가 보세요. 이웃마다 새로운 이야기가 있어요.'] : ['편지를 모두 전했어요', '섬을 돌아다니며 받은 분들과 못 다한 말들을 만나 보세요.']); };
+$('#stay').onclick = () => { G.vista = false; $('#end').hidden = true; busy(false); hud(); if (G.ch > 2) { live().stay(); return; } say(...G.ch === 2 ? ['모두 제 섬에서 다시 만났어요', '다리로 이어진 부속 섬에도 놀러 가 보세요. 집마다 새로운 이야기가 있어요.'] : ['편지를 모두 전했어요', '섬을 돌아다니며 받은 분들과 못 다한 말들을 만나 보세요.']); };
 
 // ---------- 입력 ----------
 const MOBILE = matchMedia('(pointer: coarse)').matches; if (MOBILE) document.body.classList.add('touch');
@@ -398,7 +401,7 @@ function moveCamera(dt, snap) {
   if (snapNext) { snap = true; snapNext = false; }
   const flyFov = flying ? Math.min(12, Math.hypot(vel.x, vel.z) * 0.26) : 0, wide = camera.aspect < 1 ? 66 : 52; fov = lerp(fov, (shot || live().cine?.tight ? wide - 12 : show && show.p > BEAT.low && camera.aspect > 1 ? wide + 12 : wide) + flyFov, snap ? 1 : dt * 2.5); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (G.state === 'title') { const a = 0.55 + Math.sin(T * 0.03) * 0.25; eyeTo.set(Math.sin(a) * 300 - 20, 76, Math.cos(a) * 300); lookTo.set(-30, 40, -60); follow(eyeTo, lookTo, 1); }
-  else if (G.state === 'intro') { // 섬들을 훑고 너구리에게 내려옴
+  else if (G.state === 'intro' && !live().cine) { // 섬들을 훑고 너구리에게 내려옴
     intro = Math.min(1, intro + dt * (hurry ? 5 : 1) / introTime()); const e = intro * intro * (3 - 2 * intro), a = 1.9 * (1 - e), d = lerp(330, zoom, e ** 0.8); lookTo.set(0, lerp(34, pos.y + 1.6, e), lerp(-60, pos.z, e)); eyeTo.set(Math.sin(a) * d, lerp(100, pos.y + 1.6 + Math.sin(0.16) * zoom, e), Math.cos(a) * d + pos.z * e); eyeTo.y = Math.max(eyeTo.y, isleAt(eyeTo.x, eyeTo.z) >= 0 ? H(eyeTo.x, eyeTo.z) + 2 : -99); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 3));
   } else if (live().cine) { live().cine.f(eyeTo, lookTo, dt); eyeTo.y = Math.max(eyeTo.y, floorAt(eyeTo.x, eyeTo.z) + 0.7); follow(eyeTo, lookTo, snap || live().cine.cut ? 1 : 1 - Math.exp(-dt * (live().cine.k ?? 1.9) * speed())); live().cine.cut = false;
   } else if (shot) { // 편지 장면: 두 사람 옆에서 천천히 다가감
@@ -436,7 +439,7 @@ function overlay(dt) {
   const w = innerWidth, h = innerHeight, on = !document.body.classList.contains('busy'); camera.getWorldDirection(v3); const face = Math.atan2(v3.x, -v3.z), half = $('#compass').clientWidth / 2, gl = goal();
   const mark = (e, x, z, vis) => { const p = wrap(Math.atan2(x - pos.x, -(z - pos.z)) - face) / 1.75; e.style.opacity = vis && Math.abs(p) < 1 ? Math.min(1, (1 - Math.abs(p)) * 3) : 0; e.style.transform = `translateX(${(p * half).toFixed(1)}px) translateX(-50%)`; };
   if (on) { for (let i = 0; i < B; i++) mark(ticks[i], spots[i].x, spots[i].z, true); mark(ticks[B], gl?.x ?? 0, gl?.z ?? 0, !!gl); }
-  tags.forEach((t, i) => { const s = spots[i], d = Math.hypot(pos.x - s.x, pos.z - s.z); v3.set(s.x, H(s.x, s.z) + lerp(14, 41, Math.min(1, giants[i].size)), s.z).project(camera); const ok = on && v3.z < 1 && Math.abs(v3.x) < 1.05 && d > 30; t.el.style.opacity = ok ? 1 : 0; if (ok) { t.el.style.transform = `translate(${((v3.x * 0.5 + 0.5) * w).toFixed(1)}px,${Math.max(MOBILE ? 150 : 104, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; const m = Math.round(d / 10) * 10 + 'm', q = t.el.lastChild; if (q.textContent !== m) q.textContent = m; } });
+  tags.forEach((t, i) => { const s = spots[i], d = Math.hypot(pos.x - s.x, pos.z - s.z); v3.set(s.x, H(s.x, s.z) + lerp(14, 41, Math.min(1, giants[i].size) * giants[i].v), s.z).project(camera); const ok = on && v3.z < 1 && Math.abs(v3.x) < 1.05 && d > 30; t.el.style.opacity = ok ? 1 : 0; if (ok) { t.el.style.transform = `translate(${((v3.x * 0.5 + 0.5) * w).toFixed(1)}px,${Math.max(MOBILE ? 150 : 104, (0.5 - v3.y * 0.5) * h).toFixed(1)}px) translate(-50%,-100%)`; const m = Math.round(d / 10) * 10 + 'm', q = t.el.lastChild; if (q.textContent !== m) q.textContent = m; } });
   bubble(dt, on, w, h);
   // 섬에 처음 들어설 때 이름
   const k = isleAt(pos.x, pos.z); if (on && k !== lastK) { if (k >= 0 && k < B) { caption(LIFE[k] ? `${ISLE_NAME[k]}, ${ISLE_LINE[k]}` : `${ISLE_NAME[k]}, 편지가 끊겨 색을 잃은 섬`); setTimeout(() => { if (G.state !== 'intro' && G.state !== 'bloom') caption(''); }, 3600); } lastK = k; }
@@ -445,7 +448,7 @@ function overlay(dt) {
 function guide() { // 받는 분까지 이어지는 빛의 길
   if (!trail.visible) return; const c = dest(), y = floorAt(c.x, c.z), L = Math.hypot(c.x - pos.x, c.z - pos.z), up = Math.min(42, L * 0.16); trail.material.visible = !flying || L > 40; for (let i = 0; i < TN; i++) { const t = ((i + (T * 2.4) % 1) / TN) ** 1.35; trailP[i * 3] = lerp(pos.x, c.x, t) + Math.sin(t * 9 + T * 0.6) * 1.6 * Math.sin(t * Math.PI); trailP[i * 3 + 1] = lerp(pos.y + 1.4, y + 1.5, t) + Math.sin(t * Math.PI) * up; trailP[i * 3 + 2] = lerp(pos.z, c.z, t) + Math.cos(t * 8 + T * 0.5) * 1.6 * Math.sin(t * Math.PI); } trail.geometry.attributes.position.needsUpdate = true;
 }
-const speed = () => G.state === 'bloom' && G.n > 1 && held('Space') ? 5 : 1; // 두 번째 나무부터는 빨리 넘길 수 있음
+const speed = () => (G.state === 'bloom' && G.n > 1 || G.state === 'intro' && live().cine) && held('Space') ? 5 : 1; // 두 번째 나무부터는, 그리고 둘째 날 첫 장면은 빨리 넘길 수 있음
 const good = V3(0, 40, 7); // 자리나 카메라 값이 깨지면(땅이 없는 곳 등) 화면이 까맣게 굳으므로, 마지막으로 멀쩡했던 자리로 되돌림
 function heal() {
   if (Number.isFinite(pos.x + pos.y + pos.z)) good.copy(pos); else { console.warn('자리 값이 깨져서 되돌림'); pos.copy(good); vel.set(0, 0, 0); ride = auto = null; flying = false; grounded = false; snapNext = true; }
@@ -481,7 +484,7 @@ function loop() {
 }
 function starts() { // 제목 화면의 버튼: 저장된 진행에 맞춤
   const d = load(), n = d?.n ?? 0, m = homes.saved(), mid = n > 0 && n < KEYS.length; $('#resume').hidden = !mid; $('#resume').textContent = `이어서 하기 (${n}통 배달함)`; $('#resume').onclick = () => begin(n, d.w ?? []); $('#start').onclick = () => begin(0, []);
-  const on = m > 0 && m < B; $('#start2').textContent = on ? `둘째 날 이어서 하기 (${m}명 입주)` : '둘째 날: 새 이웃'; $('#start2').onclick = () => begin2(on ? m : 0);
+  const on = m > 0 && m < homes.total; $('#start2').textContent = on ? `둘째 날 이어서 하기 (${m} / ${homes.total})` : '둘째 날: 이사하는 날'; $('#start2').onclick = () => begin2(on ? m : 0);
   for (const [ch, key, name, count] of [[3, 'stars', '셋째 날: 별 등대', '별'], [4, 'doors', '넷째 날: 하늘 문', '꿈']]) { const b = $('#start' + ch); if (!b) continue; let q = null; try { q = JSON.parse(localStorage.getItem('hashisland.' + key)); } catch { /* 저장이 막힌 곳 */ } const c = q ? q.placed.length : 0, go = q && (c || q.bag.length) && c < (ch === 3 ? 7 : 6); b.textContent = go ? `${name.slice(0, 4)} 이어서 하기 (${count} ${c}개)` : name; b.onclick = () => beginDay(ch, go ? q : null); }
 }
 const bagBar = html => { const b = $('#bag'); b.hidden = !html; b.innerHTML = html; };
@@ -491,7 +494,7 @@ const pairShot = c => { // 너구리를 두 걸음 앞에 세우고, 등대나 �
   return {tight: true, k: 2.4, focus: to, f(e, l, dt) { t += dt; const w = (camera.aspect < 1 ? 6.2 : 4.3) - t * 0.03; e.set(mx - uz * w * side - ux * 1.1, to.y + 1.75, mz + ux * w * side - uz * 1.1); l.set(mx, to.y + 1.05, mz); }};
 };
 function endCard({title, result, table, lesson, next: n, again}) { $('#endh').textContent = title; $('#result').textContent = result; $('#table').innerHTML = table; $('#table').hidden = !table; $('#lesson').textContent = lesson; $('#day2').hidden = !n; $('#day2').textContent = n ?? ''; $('#again').textContent = again; $('#end').hidden = false; }
-const tools = {G, scene, renderer, flora, reland: () => { for (const w of words) w.y = floorAt(w.m.position.x, w.m.position.z) + 1.3; }, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, press, glide, jolt, thud: v => { band?.hit('drum', 0, v); band?.hit('slap', 0, v * 0.35); },
+const tools = {G, scene, renderer, flora, reland: () => { for (const w of words) w.y = floorAt(w.m.position.x, w.m.position.z) + 1.3; }, solids, under: flora.under, cast, stand, hosts, pos, vel, mail, mailLetter, cargo, beam, trail, rite, lamps, tween, wait, talk, say, caption, busy, tone, SCALE, hud, drawMap, cell, save, floorAt, giants, young: YOUNG, press, glide, jolt, thud: v => { band?.hit('drum', 0, v); band?.hit('slap', 0, v * 0.35); },
   walkTo: p => { auto = p; }, face: a => { heading = a; }, view: a => { yaw = a; pitch = 0.2; idleLook = 0; }, land: () => { ride = auto = null; flying = false; grounded = true; }, air: () => flying, heading: () => heading, run: () => ++mapRun, mapRun: () => mapRun, hour: (...v) => v.length ? hour = v[0] : hour, stopNext: () => { next = null; }, mobile: MOBILE, calm, level, toast, rideTo, pairShot, warp, bag: bagBar, end: endCard, trailOff: () => { beam.visible = trail.visible = false; caption(''); }};
 homes = buildHomes(tools);
 starts();

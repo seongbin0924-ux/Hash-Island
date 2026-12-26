@@ -1,4 +1,4 @@
-// 부속 섬(체이닝의 체인): 구름에서 솟는 작은 섬, 집 두 채, 널빤지가 하나씩 놓이는 다리, 문패, 종이비행기
+// 부속 섬(체이닝의 체인): 구름에서 솟는 작은 섬, 집 한 채, 널빤지가 하나씩 놓이는 다리, 문패, 종이비행기
 import * as THREE from 'three';
 import {U, H, env, canvasTex, isles, spots, ridge, fbm, rnd} from './world-map.js';
 import {sprout, trunkGeo, crownGeo, TINT} from './world-flora.js';
@@ -25,8 +25,8 @@ export function paperPlane(scene) { // 이웃이 타고 오는 종이비행기
   for (const q of g.children) q.castShadow = q.receiveShadow = true; scene.add(g); return g;
 }
 
-export function buildAnnex(scene, under, solids, q) {
-  const {i, a, c, d, r, L} = q, root = new THREE.Group(), yA = H(q.at.x, q.at.z) + 0.14, y = yA + 1.1; scene.add(root); root.visible = false;
+export function buildAnnex(scene, under, solids, q, base = null) { // base: 다리가 시작되는 땅의 높이(앞의 부속 섬에서 이어질 때)
+  const {i, a, c, d, r, L} = q, root = new THREE.Group(), yA = base ?? H(q.at.x, q.at.z) + 0.14, y = yA + 1.1; scene.add(root); root.visible = false;
   const coast = b => r * (1 + 0.07 * Math.sin(b * 3 + 1) + 0.05 * Math.sin(b * 5 + 2)), top = (R, t) => (fbm(R[0] / 9 + 3, R[1] / 9, 2) - 0.5) * 0.5 * (1 - t) - smoothstep(t, 0.86, 1) ** 2 * 0.7;
   // 섬 몸통. 재질이 세상 좌표로 색을 정하므로 도형도 세상 좌표로 만들고, 솟을 때는 위아래로만 움직임
   { const P = [], T = [], I = [], S = 96, A = 10, D = 16, row = (f, t) => { for (let j = 0; j < S; j++) { const b = j / S * PI * 2, [R, h] = f(b); P.push(q.x + Math.cos(b) * R, y + h, q.z + Math.sin(b) * R); T.push(t); } };
@@ -36,14 +36,14 @@ export function buildAnnex(scene, under, solids, q) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 1)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, under); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); }
   // 풀과 꽃
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), put = (n, clear) => Array.from({length: n}, () => { for (let t = 0; t < 40; t++) { const b = rnd() * 6.283, R = Math.sqrt(rnd()) * coast(b) * 0.93, u = Math.cos(b - a) * R, v = Math.sin(b - a) * R; if (clear(u, v)) return [q.x + Math.cos(b) * R, top([q.x + Math.cos(b) * R, q.z + Math.sin(b) * R], R / coast(b)), q.z + Math.sin(b) * R, rnd() * 6.3, 0.7 + rnd() * 0.7]; } return [q.x, -5, q.z, 0, 0.01]; });
-  const open = (u, v) => !(u < 2 && Math.abs(v) < 1.7) && !(u > -2.5 && Math.abs(Math.abs(v) - 7) < 3.6), G0 = U.uGA.value[i], G1 = U.uGB.value[i];
+  const open = (u, v) => !(u < 2 && Math.abs(v) < 1.7) && !(u > -2.5 && Math.abs(v + 7) < 3.6), G0 = U.uGA.value[i], G1 = U.uGB.value[i];
   const blades = (() => { const P = [], C = []; for (let k = 0; k < 7; k++) { const b = k * 2.4, o = 0.24 * Math.sqrt(k / 7), x = Math.cos(b) * o, z = Math.sin(b) * o, w = 0.034, h = 0.20 + (k % 3) * 0.08, lx = Math.cos(b) * 0.10, lz = Math.sin(b) * 0.10; P.push(x - Math.sin(b) * w, 0, z + Math.cos(b) * w, x + Math.sin(b) * w, 0, z - Math.cos(b) * w, x + lx, h, z + lz); for (const s of [0.8, 0.8, 1.7]) C.push(s, s, s); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, n) => n % 3 === 1 ? 1 : 0), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g; })();
   const tufts = put(3000, open), grass = new THREE.InstancedMesh(blades, env(new THREE.MeshLambertMaterial({side: THREE.DoubleSide, vertexColors: true}), 'annexgrass', s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += sin(uT*1.9+instanceMatrix[3].x*0.5+instanceMatrix[3].z*0.3)*0.10*position.y;'); }), tufts.length), col = new THREE.Color(); grass.receiveShadow = true;
   tufts.forEach((_, n) => grass.setColorAt(n, col.copy(G0).lerp(G1, 0.35 + rnd() * 0.65)));
   const buds = put(90, open), flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.075, 0).translate(0, 0.27, 0), env(new THREE.MeshLambertMaterial({color: '#ffffff'}), 'b0'), buds.length); buds.forEach((_, n) => flowers.setColorAt(n, col.set(['#ff9dbd', '#fff4ea', '#ffd36e'][n % 3])));
   const plant = (mesh, list, k) => { list.forEach(([x, h, z, b, s], n) => mesh.setMatrixAt(n, M.compose(V(x, y + h, z), Q.setFromEuler(E.set(0, b, 0)), V(s * k, s * k, s * k)))); mesh.instanceMatrix.needsUpdate = true; }; for (const m of [grass, flowers]) { m.frustumCulled = false; root.add(m); }
-  // 집 두 채: 다리를 건너온 사람을 보고 있음. u는 다리에서 멀어지는 방향, v는 옆
-  const at = (u, v) => ({x: q.x + c * u - d * v, z: q.z + d * u + c * v}), houses = [-1, 1].map((s, k) => { const p = at(2.5, s * 7), ry = Math.atan2(-c * 0.9 + d * s * 0.55, -d * 0.9 - c * s * 0.55), g = houseAt(i, k + 1, new THREE.Matrix4()); g.position.set(p.x, y - 0.1, p.z); g.rotation.y = ry; root.add(g); const o = {x: p.x, z: p.z, r: -9, y, h: 7, roof: addRoof('house', i, k + 1, p.x, y - 0.1, p.z, ry, () => annex.up >= 1)}; solids.push(o); return {g, o, x: p.x, z: p.z, ry, u: [Math.sin(ry), Math.cos(ry)]}; });
+  // 집 한 채: 다리를 건너온 사람을 보고 있음. u는 다리에서 멀어지는 방향, v는 옆
+  const at = (u, v) => ({x: q.x + c * u - d * v, z: q.z + d * u + c * v}), houses = [-1].map((s, k) => { const p = at(2.5, s * 7), ry = Math.atan2(-c * 0.9 + d * s * 0.55, -d * 0.9 - c * s * 0.55), g = houseAt(i, q.n + 1, new THREE.Matrix4()); g.position.set(p.x, y - 0.1, p.z); g.rotation.y = ry; root.add(g); const o = {x: p.x, z: p.z, r: -9, y, h: 7, roof: addRoof('house', i, q.n + 1, p.x, y - 0.1, p.z, ry, () => annex.up >= 1)}; solids.push(o); return {g, o, x: p.x, z: p.z, ry, u: [Math.sin(ry), Math.cos(ry)]}; });
   const tree = sprout(trunkGeo(5.4, 0.42, 1.3), '#6a4a45', crownGeo([[0, 7.2, 0, 2.3, 0.8], [2.0, 6.2, 0.6, 1.8, 0.75], [-1.9, 6.4, 0.7, 1.8, 0.75], [0.3, 6.1, -2.0, 1.8, 0.75], [0.2, 6.0, 2.1, 1.7, 0.75]], 60, 1.9), 'blossom', '#ffb4cc', {glow: 0.24}), TP = at(9.8, 0), wood = new THREE.Group(); wood.position.set(TP.x, y - 0.1, TP.z); wood.add(...tree.meshes); root.add(wood); const treeO = {x: TP.x, z: TP.z, r: -9, y, h: 7}; solids.push(treeO);
   // 다리
   const bridge = new THREE.Group(), N = Math.round(L / 0.56), yB = y - 0.02, sag = t => lerp(yA, yB, t) - Math.sin(t * PI) * 1.15, on = t => V(q.at.x + c * L * t, sag(t), q.at.z + d * L * t); scene.add(bridge); bridge.visible = false;
