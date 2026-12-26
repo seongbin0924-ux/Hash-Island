@@ -50,7 +50,7 @@ const HIT = {
 const WIND = {flute: [[1, 0.28, 0.10, 0.03], 0.07, 9, 5.1, 0.05, 0.085, 3200], pan: [[1, 0.10, 0.16], 0.035, 7, 5.4, 0.13, 0.10, 2600], ney: [[1, 0.42, 0.22, 0.10, 0.04], 0.10, 20, 4.8, 0.12, 0.075, 2400], daegeum: [[1, 0.50, 0.34, 0.14, 0.09, 0.05], 0.09, 34, 4.4, 0.13, 0.07, 3000], cello: [[1, 0.62, 0.44, 0.30, 0.22, 0.15, 0.10, 0.07], 0.12, 13, 5.2, 0.012, 0.075, 1500]};
 
 export function buildMusic(ac, out, wet) {
-  const sr = ac.sampleRate, bank = {}, waves = {}, todo = []; let song = null, key = null, bus = null, bar = 0, at = 0, full = 0, sect = '', wish = null, hold = 0, noise = null;
+  const sr = ac.sampleRate, bank = {}, waves = {}, todo = []; let song = null, key = null, bus = null, bar = 0, at = 0, full = 0, sect = '', wish = null, hold = 0, noise = null, line = null, entry = 0, born = -99, lead = null; const gone = [], left = {};
   const master = ac.createGain(); master.gain.value = 0.62; master.connect(out); const send = ac.createGain(); send.gain.value = 0.55; master.connect(send); send.connect(wet);
   const buffer = d => { const b = ac.createBuffer(1, d.length, sr); for (let i = Math.max(0, d.length - 1500), n = d.length; i < n; i++) d[i] *= (n - i) / 1500; b.copyToChannel(d, 0); return b; };
   const near = m => Math.round(m / 3) * 3, sample = (kind, m) => { const id = kind + near(m); return bank[id] ??= buffer(TONE[kind](hz(near(m)), sr)); };
@@ -77,30 +77,49 @@ export function buildMusic(ac, out, wet) {
   const chord = (s, d) => s.open ? [d, d + 4, d + 7, d + 11, d + 14, d + 7] : [d, d + 2, d + 4, d + 7, d + 9, d + 11];
   // 한 마디를 미리 예약함
   function writeBar(t) {
-    const s = song, B = 60 / s.bpm, F = s.form, now = F[Math.floor(bar / 8) % F.length], n = bar % 8, second = now.toLowerCase() === 'b', rich = now === now.toUpperCase(), tune = now !== 'i', ds = second ? s.cb : s.ca, d = ds[n], c = chord(s, d), jig = () => (Math.random() - 0.5) * 0.014, soft = s.soft ?? 1, turn = n === 7; sect = now;
+    const s = song, B = 60 / (s.bpm * ([0.93, 0.97][entry] ?? 1)), F = s.form, now = F[Math.floor(bar / 8) % F.length], n = bar % 8, second = now.toLowerCase() === 'b', rich = now === now.toUpperCase() && entry > 1, tune = now !== 'i', ds = second ? s.cb : s.ca, d = ds[n], c = chord(s, d), jig = () => (Math.random() - 0.5) * 0.014, soft = s.soft ?? 1, turn = n === 7; sect = now;
     const low = d > 3 ? -21 : -14, [bk, bs] = s.bass; for (const [b, x] of bs) if (full || b === 0) pluck(bk, midi(s, d + low + 7 + x), t + b * B + 0.004, 0.72 * soft, bus, B * 2);
     const [ak, st, pat, sh = 0] = s.arp, cnt = Math.round(s.beats / st), drop = full ? (tune ? 0.05 : 0) : 0.38; for (let i = 0; i < cnt; i++) { const x = pat[i % pat.length]; if (x == null || Math.random() < drop && i) continue; const up = turn && i > cnt / 2 ? 1 : 0; pluck(ak, midi(s, c[Math.min(5, x + up)]) + sh, t + i * st * B + Math.max(0, jig()), (i ? 0.40 + Math.random() * 0.12 : 0.56) * soft, bus, st * B * 2); }
     if (s.pad) strings([c[0], c[1], c[2], c[3]].map(x => midi(s, x - (x > 6 ? 7 : 0))), t, s.pad * (full ? tune ? 0.85 : 1 : 0.7) * (rich ? 1.35 : 1), bus, s.beats * B);
     if (tune && full) { let from = null; for (const e of (second ? s.tb : s.ta)[n]) { if (e.n == null) { from = null; continue; } const m = midi(s, e.n + s.lead[1]), T = t + e.t * B + Math.abs(jig()) * 0.6; play(s.lead[0], m, T, (e.t ? 0.86 : 1) * soft, bus, e.l * B, from); from = m; if (rich) { if (e.l >= B && !e.t || second) play(s.two[0], midi(s, e.n + s.two[1]), T + 0.012, 0.5 * soft, bus, e.l * B); } } }
     else if (full && n % 4 === 2) for (let i = 0; i < 3; i++) play(s.two[0], midi(s, c[(i + 2) % 6] + s.two[1] * 0.5 | 0), t + (s.beats * (i + 1) / 4) * B, 0.4 * soft, bus, B); // 쉬어 가는 구간의 대꾸
-    if (full && s.drum && (tune || bar > 11)) for (const [k, l, v] of s.drum) for (const b of l) if (Math.random() < 0.93) hit(k, t + b * B + Math.abs(jig()), v * (0.8 + Math.random() * 0.3) * (rich ? 0.42 : 0.32), bus);
+    if (full && s.drum && entry > 1 && (tune || bar > 11)) for (const [k, l, v] of s.drum) for (const b of l) if (Math.random() < 0.93) hit(k, t + b * B + Math.abs(jig()), v * (0.8 + Math.random() * 0.3) * (rich ? 0.42 : 0.32), bus);
     if (s.birds && Math.random() < 0.5 || key === '1' && full && Math.random() < 0.25) chirp(t + Math.random() * s.beats * B, bus);
-    bar++; return s.beats * B;
+    bar++; entry++; return s.beats * B;
   }
   function chirp(t, to) { const f = 2300 + Math.random() * 1700, p = ac.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8; p.connect(to); for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) { const o = ac.createOscillator(), g = ac.createGain(), a = t + i * 0.13; o.frequency.setValueAtTime(f, a); o.frequency.exponentialRampToValueAtTime(f * (Math.random() < 0.5 ? 1.35 : 0.78), a + 0.08); g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(0.012, a + 0.02); g.gain.linearRampToValueAtTime(0.0001, a + 0.1); o.connect(g).connect(p); o.start(a); o.stop(a + 0.12); } }
   const prepare = s => { const ms = new Set(), put = (k, m) => { if (TONE[k]) ms.add(k + '/' + near(m)); }; for (const [T, C] of [[s.ta, s.ca], [s.tb, s.cb]]) { T.flat().forEach(e => { if (e.n != null) { put(s.lead[0], midi(s, e.n + s.lead[1])); put(s.two[0], midi(s, e.n + s.two[1])); } }); C.forEach(d => { chord(s, d).forEach(x => put(s.arp[0], midi(s, x) + (s.arp[3] ?? 0))); s.bass[1].forEach(([, x]) => put(s.bass[0], midi(s, d + (d > 3 ? -14 : -7) + x))); }); } todo.length = 0; todo.push(...ms); };
-  function change() { // 지금 곡은 서서히 사라지고 새 곡이 들어옴
-    if (bus) { const b = bus; b.gain.cancelScheduledValues(ac.currentTime); b.gain.setTargetAtTime(0, ac.currentTime, 0.7); setTimeout(() => b.disconnect(), 5000); } key = wish; song = SONGS[key]; bus = ac.createGain(); bus.gain.value = SONGS[key].vol; bus.connect(master); bar = 0; at = 0; prepare(song);
+  // ---------- 곡에서 곡으로: 뚝 끊지 않고 이어 줌 ----------
+  // ① 지금 곡은 박자에 맞춰 멀어지며 울림 속으로 사라지고 ② 두 곡에 다 있는 음으로만 만든 화음이 그 사이를 받치고
+  // ③ 새 섬의 악기가 짧은 오르막 가락으로 먼저 인사한 뒤 ④ 새 곡이 첫 박에 맞춰 반주부터 조용히 들어옴. 조금 전에 떠난 섬이면 듣던 데서 이어짐
+  const pin = (p, t) => { const v = p.value; p.cancelScheduledValues(t); p.setValueAtTime(v, t); };
+  function channel() { const i = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain(), w = ac.createGain(); f.type = 'lowpass'; f.Q.value = 0.2; f.frequency.value = 18000; w.gain.value = 0; i.connect(f).connect(g).connect(master); f.connect(w).connect(wet); return {i, f: f.frequency, g: g.gain, w: w.gain, nodes: [i, f, g, w]}; }
+  function seam(now, quick) { // 지금 곡이 끝날 박: 마디 끝이 가까우면 마디 끝, 아니면 가장 가까운 박
+    const beat = 60 / song.bpm, least = quick ? 0.9 : 1.6; if (at - now >= least && at - now < (quick ? 1.6 : 3)) return at; let e = at; while (e - beat >= now + least) e -= beat; return e < now + least ? now + least : e;
+  }
+  const pcs = s => new Set(MODE[s.mode].map(n => (s.root + n) % 12)), shared = (a, b) => { const A = pcs(a), Bs = pcs(b); return [...Bs].filter(n => A.has(n)); };
+  function change() {
+    const now = ac.currentTime, was = song, wasKey = key, next = SONGS[wish], same = was && was.a === next.a, end = was ? seam(now, wish === 'letter' || key === 'letter') : now + 0.12;
+    if (was) {
+      left[key] = {bar: Math.max(0, bar - 1), t: now}; const L = line, m = (now + end) / 2; pin(L.g, now); L.g.linearRampToValueAtTime(was.vol * 0.62, m); L.g.linearRampToValueAtTime(0, end + 0.7); pin(L.f, now); L.f.exponentialRampToValueAtTime(420, end + 0.6); pin(L.w, now); L.w.linearRampToValueAtTime(was.vol * 0.75, m); L.w.linearRampToValueAtTime(0, end + 0.9); L.end = end; gone.push(L);
+      const both = shared(was, next), home = new Set([0, 2, 4].map(d => (next.root + MODE[next.mode][d]) % 12)), good = both.filter(n => home.has(n)), pool = good.length > 1 ? good : both, ms = []; for (let n = 50; n < 72 && ms.length < 4; n++) if (pool.includes(n % 12) && n - (ms.at(-1) ?? 0) > 2) ms.push(n);
+      const k = channel(); k.g.value = 1; k.w.value = 0.35; k.end = end + 4; gone.push(k); strings(ms, now + 0.2, same ? 0.6 : 1.15, k.i, end - now + 2.4);
+      if (!same) { const step = (60 / was.bpm + 60 / next.bpm) / 4, S = Math.min(0.34, Math.max(0.17, step)), top = midi(next, 4 + 7 * (next.root < 60)), up = []; for (let n = top - 1; up.length < 4 && n > 40; n--) if (both.includes(n % 12)) up.unshift(n); lead = {to: k.i, kind: next.arp[0], list: up.map((n, i) => [n, end - (up.length - i) * S, 0.30 + i * 0.05])}; }
+    }
+    key = wish; song = next; prepare(song); line = channel(); bus = line.i; entry = was ? 0 : 2; born = end; at = end; const vol = song.vol, mem = left[key];
+    if (was) { line.g.value = 0; line.g.setValueAtTime(0, now); line.g.setValueAtTime(vol * 0.62, end - 0.02); line.g.linearRampToValueAtTime(vol, end + 2.8); line.f.value = 900; line.f.setValueAtTime(900, now); line.f.setValueAtTime(1500, end - 0.02); line.f.exponentialRampToValueAtTime(16000, end + 3.2); line.w.setValueAtTime(vol * 0.4, now); line.w.linearRampToValueAtTime(0, end + 3.4); } else line.g.value = vol;
+    bar = same && key === 'letter' ? 8 + (left[wasKey].bar % 8 >> 2) * 4 : mem && now - mem.t < 180 ? mem.bar >> 2 << 2 : was ? 4 : 0;
   }
   return {
     // place: 곡 이름, alive: 살아난 섬이면 모든 악기
     update(dt, place, alive) {
-      place = String(place); if (place !== wish) { wish = place; hold = key == null || place === 'letter' || key === 'letter' ? 0 : 1.6; } // 섬 경계를 스치기만 하면 바꾸지 않음
-      full = alive ? 1 : 0; if (key !== wish && (hold -= dt) <= 0) change(); if (!song) return;
+      place = String(place); if (place !== wish) { wish = place; hold = key == null || place === 'letter' || key === 'letter' ? 0 : 1.2; } // 섬 경계를 스치기만 하면 바꾸지 않음
+      full = alive ? 1 : 0; const t = ac.currentTime; if (key !== wish && (hold -= dt) <= 0 && (t > born + 2.5 || wish === 'letter')) change(); if (!song) return;
+      while (gone.length && t > gone[0].end + 6) gone.shift().nodes.forEach(n => n.disconnect()); if (lead && t > lead.list[0][1] - 0.45) { for (const [m, a, v] of lead.list) if (a > t) (TONE[lead.kind] ? pluck : blow)(lead.kind, m, a, v, lead.to, 0.5); lead = null; }
       if (todo.length) { const [k, m] = todo.shift().split('/'); sample(k, +m); if (todo.length > 6) return; }
-      const t = ac.currentTime; if (at < t) at = t + 0.12; while (at < t + 0.6) at += writeBar(at);
+      if (at < t) at = t + 0.12; while (at < t + 0.6) at += writeBar(at);
     },
     duck(v, s = 0.6) { master.gain.setTargetAtTime(0.62 * v, ac.currentTime, s); },
-    state: () => ({key, bar, sect, full}), strings: (n, t, v, len) => strings(n, ac.currentTime + t, v, out, len), play: (k, m, t, v, len) => play(k, m, ac.currentTime + t, v, out, len), hit: (k, t, v) => hit(k, ac.currentTime + t, v, out), theme: SONGS.sky, midi,
+    state: () => ({key, bar, sect, full, born}), strings: (n, t, v, len) => strings(n, ac.currentTime + t, v, out, len), play: (k, m, t, v, len) => play(k, m, ac.currentTime + t, v, out, len), hit: (k, t, v) => hit(k, ac.currentTime + t, v, out), theme: SONGS.sky, midi,
   };
 }
