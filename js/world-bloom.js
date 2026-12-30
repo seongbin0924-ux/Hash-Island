@@ -1,7 +1,7 @@
 // 큰 나무가 자라는 연출: 뿌리가 땅을 가르고 가지가 제 길을 따라 뻗는 셰이더, 돌조각·먼지·빛, 장면을 따라가는 소리
 // 나무의 모든 정점은 기준점(aS.xyz)과 돋아나는 때(aS.w)를 갖고, uGrow 0→1에 따라 자란다.
 import * as THREE from 'three';
-import {U, env, rnd} from './world-map.js';
+import {U, env, rnd, rnd2, skip} from './world-map.js';
 
 const {smoothstep, clamp} = THREE.MathUtils;
 const put = (g, A) => (g.setAttribute('aS', new THREE.Float32BufferAttribute(A, 4)), g);
@@ -17,9 +17,10 @@ export function sproutWood(g, M) {
 // 잎: per개 정점이 잎 한 장. 나무 안쪽에서 바깥으로 물결치듯 터져 나옴. hinge: 야자 잎은 밑동에서 펼쳐짐
 export function sproutLeaf(g, per = 4, hinge = false) {
   const p = g.attributes.position, A = []; g.computeBoundingBox(); const {min, max} = g.boundingBox, H = max.y - min.y, R = Math.max(max.x - min.x, max.z - min.z) / 2, cx = (max.x + min.x) / 2, cz = (max.z + min.z) / 2;
+  const old = g.userData.old; if (old) skip(old); const pick = old ? rnd2 : rnd; // 잎 수가 바뀌어도 뒤에 놓이는 것들의 자리가 그대로이도록
   for (let i = 0; i < p.count; i += per) {
     const n = hinge ? 3 : per; let x = 0, y = 0, z = 0; for (let j = 0; j < n; j++) { x += p.getX(i + j) / n; y += p.getY(i + j) / n; z += p.getZ(i + j) / n; }
-    const b = 0.60 + 0.26 * clamp((Math.hypot(x - cx, z - cz) / R * 0.5 + (y - min.y) / H * 0.5) * 0.78 + rnd() * 0.22, 0, 1); for (let j = 0; j < per; j++) A.push(x, y, z, b);
+    const b = 0.60 + 0.26 * clamp((Math.hypot(x - cx, z - cz) / R * 0.5 + (y - min.y) / H * 0.5) * 0.78 + pick() * 0.22, 0, 1); for (let j = 0; j < per; j++) A.push(x, y, z, b);
   }
   return put(g, A);
 }

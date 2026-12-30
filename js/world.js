@@ -9,10 +9,13 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {Lens} from './world-lens.js';
+import {LEVEL, ORDER, look as taste, keep, level as pickLevel, loud, panel} from './world-gfx.js';
+import {buildDistant, buildMirror} from './world-shade.js';
+import {buildClouds} from './world-cloud.js';
 import {probe} from './hashing.js';
 import {B, HUB, CLOUD, U, H, slope, isles, spots, ponds, angle, coast, isleAt, lifeAt, sector, rnd} from './world-map.js';
 import {buildSky, buildAir, setLight} from './world-sky.js';
-import {buildFlora, buildGiants, TINT, TREE_NAME, YOUNG} from './world-flora.js';
+import {buildFlora, buildGiants, crowns, TINT, TREE_NAME, YOUNG} from './world-flora.js';
 import {buildRite, buildScore, growth, quake, BEAT} from './world-bloom.js';
 import {buildMusic} from './world-music.js';
 import {roofAt, roofs} from './world-roof.js';
@@ -40,14 +43,14 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, 1, 0.3
 const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 1), sun = new THREE.DirectionalLight('#ffffff', 1);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 460}); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.12; sun.shadow.radius = 2.5;
 const fill = new THREE.PointLight('#ffd2b0', 0, 14, 1.2); // 편지 장면에서 얼굴을 비추는 부드러운 빛
-scene.add(hemi, sun, sun.target, fill);
+scene.add(hemi, sun, sun.target, fill); const distant = buildDistant(scene), clouds = buildClouds(renderer);
 let hour = 0, hush = 0; const air = buildAir(renderer, scene), light = () => { setLight(hour, {sun, hemi}, hush); air(Math.round(hour * 8) + Math.round(hush * 5) * 100); }; light(); // hush: 나무가 솟는 동안의 고요한 밤
 
 // state: title → intro → seek(편지 받기 전) → ask(지도에서 섬 찾기) → carry(날아가기) → scene(편지 읽기) → bloom(큰 나무) → seek … → over. 셋째 날부터는 roam(자유롭게 다니기) ↔ ask·bloom
 const G = {ch: 1, state: 'title', T: Array(B).fill(null), n: 0, at: -1, path: [], steps: 0, run: 0, wrong: 0, words: 0};
 // ---------- 세상 만들기 ----------
 const solids = [], islets = []; // solids: 부딪히는 것 {x, z, r, y 바닥, h 높이}
-const sky = buildSky(scene), flora = buildFlora(scene, solids, islets), villages = buildVillages(scene, solids), giants = buildGiants(scene), birds = flock(scene), rite = buildRite(scene);
+const sky = buildSky(scene), flora = buildFlora(scene, solids, islets), villages = buildVillages(scene, solids), giants = buildGiants(scene), birds = flock(scene), rite = buildRite(scene), mirror = buildMirror(renderer, scene, ponds, [flora.water, sky.puffs, ...flora.meadow.map(m => m.m)]);
 // 살아난 섬: 편지가 닿은 섬은 살아나고, 우체국 섬은 전한 편지 수만큼 넓게 살아남. 셰이더의 alive()가 이 값을 씀
 const LIFE = U.uLife.value, hubLife = n => n >= B ? 999 : 34 + 14 * n;
 for (const o of solids) { o.y ??= H(o.x, o.z); o.h ??= 6; }
@@ -113,26 +116,33 @@ const LN = 760, lamps = (() => { // 마지막 밤에 섬마다 떠오르는 등�
 })();
 
 // ---------- 소리: 잔잔한 화음과 오르골 (코드로 만듦) ----------
-let ac = null, bus = null, wet = null, muted = false, beat = 0, tick = 0;
+let ac = null, bus = null, wet = null, tunes = null, tuneW = null, beat = 0, tick = 0;
 function audio() {
   if (ac) return; try {
-    ac = new AudioContext({latencyHint: 'playback'}); bus = ac.createGain(); bus.gain.value = muted ? 0 : 0.9; const comp = ac.createDynamicsCompressor(); bus.connect(comp).connect(ac.destination);
-    const len = ac.sampleRate * 3.2, ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; } wet = ac.createConvolver(); wet.buffer = ir; const wg = ac.createGain(); wg.gain.value = 0.5; wet.connect(wg).connect(bus);
+    ac = new AudioContext({latencyHint: 'playback'}); const comp = ac.createDynamicsCompressor(), all = ac.createGain(); all.connect(comp).connect(ac.destination); [bus, wet, tunes, tuneW] = [0, 1, 2, 3].map(() => ac.createGain()); bus.connect(all); tunes.connect(all); audio.all = all; volume(true); // 효과음(bus)과 음악(tunes)은 따로, 울림으로 가는 길도 따로
+    const len = ac.sampleRate * 3.2, ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; } const hall = ac.createConvolver(); hall.buffer = ir; const wg = ac.createGain(); wg.gain.value = 0.5; wet.connect(hall); tuneW.connect(hall); hall.connect(wg).connect(all);
     const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); s.buffer = n; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.035; o.frequency.value = 0.11; k.gain.value = 0.018; o.connect(k).connect(g.gain); s.connect(f).connect(g).connect(bus); s.start(); o.start(); audio.wind = g;
   } catch { ac = null; }
 }
+// 소리 크기. 막대를 움직이는 동안 지직거리지 않게 짧게 이어 감
+function volume(now) { if (!ac) return; const a = ac.currentTime, to = (g, v) => now ? g.gain.value = v : g.gain.setTargetAtTime(v, a, 0.04), fx = loud(taste.fx / 0.8), tune = loud(taste.music / 0.8); to(audio.all, taste.muted ? 0 : 0.9 * loud(taste.all / 0.8)); to(bus, fx); to(wet, fx); to(tunes, tune); to(tuneW, tune); }
 function tone(f, t = 0, v = 0.1, len = 1.6, type = 'sine', attack = 0.02) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), a = ac.currentTime + t; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(v, a + attack); g.gain.exponentialRampToValueAtTime(0.0003, a + len); o.connect(g); g.connect(bus); g.connect(wet); o.start(a); o.stop(a + len); }
 const SCALE = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880];
 // 배경 음악과 나무가 솟는 소리: js/world-music.js, js/world-bloom.js
 let band = null, score = null, place = 'sky';
 function music(dt) {
-  if (!ac) return; if (!band) { band = buildMusic(ac, bus, wet); score = buildScore(ac, bus, wet, band); }
+  if (!ac) return; if (!band) { band = buildMusic(ac, tunes, tuneW); score = buildScore(ac, bus, wet, band); }
   const aim = ride && ride.t > 0.3 ? ride.c.points[ride.c.points.length - 1] : ride ? null : pos, up = aim ?? pos; // 바람을 타면 지나가는 섬은 건너뛰고, 도착할 섬의 곡이 가까워지면서 들려옴
   const k = isleAt(up.x, up.z), high = k >= 0 && up.y - isles[k].y > (place === k ? 90 : 62); // 아주 높이 지나갈 때는 하늘의 곡 그대로
   if (G.state === 'scene' && G.ch === 1) place = 'letter'; else if (G.ch > 2 && (up.y > SKY - 25 && Math.hypot(up.x, up.z) < 175 || G.state === 'over')) place = live().song; else if (G.state === 'title' || G.state === 'intro' || G.state === 'over' && G.vista) place = 'sky'; else if (!aim); else if (k >= 0 && !high) place = k === HUB ? 'sky' : k; else if (flying && live().cine == null) place = 'sky';
   if (ac.state === 'running') band.update(dt, place, typeof place === 'string' || LIFE[place] > 20);
 }
-$('#mute').onclick = $('#mute2').onclick = () => { audio(); muted = !muted; if (bus) bus.gain.value = muted ? 0 : 0.9; for (const b of document.querySelectorAll('.mute')) b.textContent = muted ? '소리 켜기' : '소리 끄기'; };
+const muteText = () => { for (const b of document.querySelectorAll('.mute')) b.textContent = taste.muted ? '소리 켜기' : '소리 끄기'; }; muteText();
+$('#mute').onclick = $('#mute2').onclick = () => { audio(); taste.muted = !taste.muted; keep(); volume(); muteText(); };
+// 설정: 제목 화면과 메뉴에서 열림. 고른 그래픽은 뒤에 있는 화면에 바로 나타남
+const setting = panel($('#setbox'), {gfx: () => { tier = pickLevel(); tight = 1; frames = 0; slow = 0.016; $('#veil').classList.add('on'); setTimeout(() => { applyLook(); draw(9); $('#veil').classList.remove('on'); }, 220); }, sound: k => { audio(); volume(); muteText(); if (k !== 'music') { const t = T0(); if (t - beep > 140) { beep = t; tone(659, 0, 0.09, 0.9); } } }}); let beep = 0, from = null;
+function settings(on) { if (on === !$('#set').hidden) return; $('#set').hidden = !on; document.body.classList.toggle('setting', on); if (on) { from = document.activeElement; setting(); $('#set [aria-checked=true]').focus({preventScroll: true}); } else from?.focus({preventScroll: true}); }
+for (const b of document.querySelectorAll('.setb')) b.onclick = () => settings(true); $('#setx').onclick = () => settings(false); $('#set').addEventListener('pointerdown', e => { if (e.target === e.currentTarget) settings(false); });
 
 // 하늘길의 바람 고리: 지나가면 잠깐 빨라지고 한 음씩 이어짐
 let gust = 0; const rings = buildRings(scene, n => { gust = Math.min(46, gust + 26); tone(SCALE[n % 10] * (n > 9 ? 2 : 1), 0, 0.07, 1.8); tone(SCALE[(n + 2) % 10] * 2, 0.05, 0.025, 1.4); if (n === 6) toast('바람 고리 일곱 개를 이어서 통과했어요', '섬 번호 순서로 이어진 바람길'); });
@@ -318,7 +328,7 @@ for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => 
 canvas.addEventListener('pointerleave', () => { edgeTurn = 0; });
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * (1 + e.deltaY * 0.0009), 3.6, 19); }, {passive: false});
 addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return; const c = code(e); if (c === 'Escape') { if (ready) skip(); else if (!e.repeat && T0() - opened > 400) menu(!paused); return; } if (paused) return; const btn = document.activeElement?.tagName === 'BUTTON'; audio();
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const c = code(e); if (!$('#set').hidden) { if (c === 'Escape') { opened = T0(); settings(false); } return; } if (c === 'Escape') { if (ready) skip(); else if (!e.repeat && T0() - opened > 400) menu(!paused); return; } if (paused) return; const btn = document.activeElement?.tagName === 'BUTTON'; audio();
   if (next && ['Space', 'Enter', 'KeyE', 'KeyF'].includes(c)) { e.preventDefault(); if (!e.repeat) go(); return; }
   if (!$('#map').hidden) { const i = 'Digit0 Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7'.split(' ').indexOf(c.replace('Numpad', 'Digit')); if (i >= 0) cell(i)?.click(); else if (c === 'KeyF' && !e.repeat && !$('#mapgo').hidden) $('#mapgo').click(); return; }
   if (c === 'KeyF' && !e.repeat && !$('#go').hidden && !document.body.classList.contains('busy')) { $('#go').click(); return; }
@@ -384,16 +394,26 @@ function walk(dt) {
 }
 
 // ---------- 화면 ----------
-const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1)}), composer = new EffectComposer(renderer, target); composer.addPass(new RenderPass(scene, camera));
-const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,0.0,1.0); }', lens = new Lens(camera); composer.addPass(lens);
+const target = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1)}), composer = new EffectComposer(renderer, target); composer.renderTarget2.depthTexture = new THREE.DepthTexture(1, 1); // 복제본은 깊이 그림을 함께 쓰므로 따로 만들어 줌(함께 쓰면 낮은 단계에서 화면이 까매짐)
+composer.addPass(new RenderPass(scene, camera));
+const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy,0.0,1.0); }', lens = new Lens(camera); lens.sun = sun; composer.addPass(lens);
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.8, 1.0); composer.addPass(bloom);
 // 해가 보일 때 빛줄기, 그늘은 보랏빛·밝은 곳은 복숭앗빛으로 물들이기, 가장자리 어둡게
 const rays = new ShaderPass({uniforms: {tDiffuse: {value: null}, uS: {value: V3()}}, vertexShader: VS, fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uS; varying vec2 v;
   void main(){ vec4 c = texture2D(tDiffuse,v); float rn = fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);
   if(uS.z>0.01){ vec2 d = (uS.xy-v)/26.0, p = v+d*rn; vec3 g = vec3(0.0); float w = 1.0; for(int i=0;i<24;i++){ p += d; if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0) break; vec3 s = min(texture2D(tDiffuse,p).rgb,vec3(3.0)); g += max(s-1.05,0.0)*w; w *= 0.95; } c.rgb += min(g*0.022,vec3(0.28))*uS.z; }
-  float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb = max(mix(vec3(l),c.rgb,1.10),0.0); c.rgb += vec3(0.010,0.006,0.016)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.03,1.0,0.97),smoothstep(0.25,0.9,l));
+  float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb *= 1.0+0.50*exp(-l*11.0); c.rgb = max(mix(vec3(l),c.rgb,1.10),0.0); c.rgb += vec3(0.010,0.006,0.016)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.03,1.0,0.97),smoothstep(0.25,0.9,l));
   vec2 q = v-0.5; c.rgb *= 1.0-dot(q,q)*0.36; c.rgb += (rn-0.5)*0.006; gl_FragColor = c; }`}); composer.addPass(rays); composer.addPass(new OutputPass());
-let ratio = Math.min(devicePixelRatio, 1.5), slow = 0.016, frames = 0, quality = 0, fov = 52;
+let ratio = 1, slow = 0.016, frames = 0, tier = pickLevel(), fov = 52, tight = 1; const L = () => LEVEL[tier];
+// 그래픽 단계 적용. 무엇이 얼마나 되는지는 js/world-gfx.js의 LEVEL
+function applyLook() {
+  const q = L(); ratio = (q.ratio < 1 ? Math.min(devicePixelRatio, 1) * q.ratio : Math.min(devicePixelRatio, q.ratio)) * tight;
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
+  if (sun.shadow.mapSize.x !== q.near) { sun.shadow.mapSize.set(q.near, q.near); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  distant.resize(q.distant); mirror.resize(q.mirror); lens.tune(q.ao, q.shafts); bloom.enabled = q.bloom; for (const g of crowns) g.setDrawRange(0, Math.ceil(g.index.count / 6 * q.leaf) * 6);
+  for (const m of flora.meadow) { const k = m.kind === 'grass' ? q.grass : m.kind === 'litter' ? q.litter : 0.3 + q.grass * 0.7; m.g.instanceCount = Math.floor(m.count * k); m.thick.value = Math.min(2.1, k ** -0.42); }
+  resize(); clouds.resize(q.sky); clouds.all();
+}
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 let shake = 0, snapNext = false; const jolt = (v, hold) => { if (!calm) shake = hold ? v : Math.min(0.12, shake + v); }; // 땅울림
@@ -425,7 +445,7 @@ function moveCamera(dt, snap) {
     const onRoof = roofAt(pos.x, pos.z, pos.y) > -1e3; for (const o of solids) { if (onRoof && o.roof) continue; const ox = o.x - pos.x, oz = o.z - pos.z, t = ox * cx + oz * cz; if (t < 0.8 || t > d + o.r || pos.y > o.y + o.h || pos.y < o.y - 4) continue; const s = Math.abs(ox * cz - oz * cx), r = o.r + 0.25; if (s < r) d = Math.min(d, Math.max(3.6, (t - Math.sqrt(r * r - s * s)) / Math.cos(pitch))); }
     lookTo.set(pos.x, pos.y + 1.75, pos.z); eyeTo.set(pos.x + cx * Math.cos(pitch) * d, pos.y + 1.75 + Math.sin(pitch) * d + Math.max(0, 5 - d) * 0.5, pos.z + cz * Math.cos(pitch) * d); const f = floorAt(eyeTo.x, eyeTo.z, eyeTo.y, onRoof); eyeTo.y = Math.max(eyeTo.y, f + 0.7, level(eyeTo.x, eyeTo.z) + 0.6, CLOUD + 12); follow(eyeTo, lookTo, snap ? 1 : 1 - Math.exp(-dt * 9), snap ? 1 : 1 - Math.exp(-dt * 14));
   }
-  camera.position.copy(eye); camera.lookAt(look); if (shake > 0.001) { const w = T * 34; camera.position.x += Math.sin(w * 1.1) * shake; camera.position.y += Math.sin(w * 1.7 + 1) * shake * 0.8; camera.rotateZ(Math.sin(w * 0.9 + 2) * shake * 0.06); camera.rotateX(Math.sin(w * 1.3) * shake * 0.03); } shake *= Math.exp(-dt * 7); camera.updateMatrixWorld(); const soft = lens.mix.uniforms; soft.uBlur.value = lerp(soft.uBlur.value, quality < 2 && (shot || live().cine?.tight) ? 1 : 0, Math.min(1, dt * 2.5)); soft.uFocus.value = eye.distanceTo(look);
+  camera.position.copy(eye); camera.lookAt(look); if (shake > 0.001) { const w = T * 34; camera.position.x += Math.sin(w * 1.1) * shake; camera.position.y += Math.sin(w * 1.7 + 1) * shake * 0.8; camera.rotateZ(Math.sin(w * 0.9 + 2) * shake * 0.06); camera.rotateX(Math.sin(w * 1.3) * shake * 0.03); } shake *= Math.exp(-dt * 7); camera.updateMatrixWorld(); const soft = lens.mix.uniforms; soft.uBlur.value = lerp(soft.uBlur.value, L().blur && (shot || live().cine?.tight) ? 1 : 0, Math.min(1, dt * 2.5)); soft.uFocus.value = eye.distanceTo(look);
 }
 const goal = () => G.state === 'carry' ? dest() : G.state === 'seek' ? mail : G.state === 'roam' ? live().goal : null; let lastK = -2;
 // 말풍선: 카메라가 너구리 뒤에 자리 잡았을 때만 뜸. 뜨는 거리(5.5)보다 사라지는 거리(8.5)를 멀게 해서 경계에서 깜박이지 않게 함
@@ -460,7 +480,7 @@ function heal() {
 function step(dt, snap, real = dt) { // real: 실제로 흐른 시간. 화면이 잠깐 느려져도 연출은 소리와 같은 빠르기로 감
   T += dt; U.uT.value = T; const td = real * speed(); for (const w of [...tweens]) { w.t = Math.min(1, w.t + td / w.s); w.f(w.t); if (w.t >= 1) { tweens.splice(tweens.indexOf(w), 1); w.done(); } }
   light(); fill.intensity = lerp(fill.intensity, shot || live().cine?.tight ? 0.8 + U.uGlow.value * 8 : 0, Math.min(1, dt * 2)); if (shot || live().cine?.tight) fill.position.copy(eye).lerp(look, 0.25).setY(eye.y + 1.2); walk(dt); rings.show(!shot && !live().cine); rings.update(dt, T, pos, flying && ['seek', 'carry', 'over', 'roam'].includes(G.state)); gust = Math.max(0, gust - dt * 14); homes.update(dt, T); if (G.ch > 2) live().update(dt, T); heal(); moveCamera(dt, snap); people(dt, T); guide(); birds(T); villages(dt); music(dt);
-  const far = G.state === 'title' || G.state === 'intro' && intro < 0.7 || G.state === 'over' && G.vista, c = show ? v3.set(spots[show.i].x, H(spots[show.i].x, spots[show.i].z), spots[show.i].z) : live().cine?.focus ? v3.copy(live().cine.focus) : far ? v3.set(0, 30, 0) : v3.copy(pos), q = 124 / 2048 * 4; sun.target.position.set(Math.round(c.x / q) * q, Math.round(c.y), Math.round(c.z / q) * q); sun.position.copy(sun.target.position).addScaledVector(U.uSun.value, 230); sun.target.updateMatrixWorld(); if (G.ch > 2) { const up = c.y > SKY - 40; for (const o of live().shades ?? []) o.castShadow = up; }
+  const far = G.state === 'title' || G.state === 'intro' && intro < 0.7 || G.state === 'over' && G.vista, c = show ? v3.set(spots[show.i].x, H(spots[show.i].x, spots[show.i].z), spots[show.i].z) : live().cine?.focus ? v3.copy(live().cine.focus) : far ? v3.set(0, 30, 0) : v3.copy(pos), q = 124 / sun.shadow.mapSize.x * 4; sun.target.position.set(Math.round(c.x / q) * q, Math.round(c.y), Math.round(c.z / q) * q); sun.position.copy(sun.target.position).addScaledVector(U.uSun.value, 230); sun.target.updateMatrixWorld(); if (G.ch > 2) { const up = c.y > SKY - 40; for (const o of live().shades ?? []) o.castShadow = up; }
   camera.getWorldDirection(v3); for (const m of flora.meadow) { const o = show || shot || live().cine || far ? eye : pos; m.uC.value.set(o.x + v3.x * m.S * 0.3, o.z + v3.z * m.S * 0.3); }
   giants.forEach((g, i) => { if (g.size) { g.u.value = g.size; g.bulbs.visible = g.size > 0.9; g.g.rotation.z = Math.sin(T * 0.7 + i) * 0.004; g.bulbs.material.color.setRGB(1.0 + U.uGlow.value * 1.3, 0.62 + U.uGlow.value * 0.42, 0.28 + U.uGlow.value * 0.12); } }); treeLight(); hero.root.visible = G.state !== 'title';
   { mail.t = Math.min(1, mail.t + dt / 3.4); const y = (mail.up ?? floorAt(mail.x, mail.z)) + 0.55, e = 1 - (1 - mail.t) ** 3, r = chief.root; r.visible = G.ch > 2 || !['ask', 'carry', 'scene', 'bloom'].includes(G.state); if (mail.from && mail.t < 1) { r.position.set(lerp(mail.from.x, mail.x, e), lerp(mail.from.y, y, e), lerp(mail.from.z, mail.z, e)); r.rotation.y = Math.atan2(mail.x - mail.from.x, mail.z - mail.from.z); } else { r.position.set(mail.x, y + Math.sin(T * 1.6) * 0.12, mail.z); r.rotation.y += wrap(Math.atan2(pos.x - mail.x, pos.z - mail.z) - r.rotation.y) * dt * 2; } chief.wing.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (0.25 + Math.sin(T * (mail.t < 1 ? 11 : 2.4)) * (mail.t < 1 ? 0.6 : 0.16)); }); }
@@ -476,14 +496,15 @@ function treeLight() {
 // 시작하기 전에 숨겨 둔 것까지 한 번 모두 그려서 셰이더와 도형을 그래픽 카드에 올려 둠. 하지 않으면 처음 나타나는 순간마다 화면이 멈춤
 function warm() {
   const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshLambertMaterial({side: THREE.DoubleSide})); leaf.castShadow = true; leaf.position.copy(pos); scene.add(leaf); // 둘째 날에 만드는 양면 물건의 그림자 재질
-  const was = []; scene.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); composer.render(); composer.render(); // 그림자 재질은 빛 정보가 채워진 두 번째 그림에서 준비됨
-  for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } scene.remove(leaf); leaf.geometry.dispose(); leaf.material.dispose();
+  distant.touch(); distant.update(9); const was = []; scene.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); composer.render(); composer.render(); // 그림자 재질은 빛 정보가 채워진 두 번째 그림에서 준비됨
+  for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } scene.remove(leaf); leaf.geometry.dispose(); leaf.material.dispose(); distant.touch();
 }
 const clock = new THREE.Clock(); let paused = false;
+function draw(dt = 0.016) { distant.update(dt, !!show && show.p < 0.98 && show.p > 0.02); clouds.update(dt); mirror.render(camera); composer.render(); }
 function loop() {
-  requestAnimationFrame(loop); const raw = clock.getDelta(); if (!paused) step(Math.min(raw, 0.05), false, Math.min(raw, 0.4)); else music(0); composer.render();
-  // 느린 기기: 해상도 → 풀 양 → 그림자·빛 번짐 순서로 줄임
-  if (++frames > 50 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (slow > 0.027 && quality < 5) { quality++; if (quality === 2) lens.ao = false; if (quality === 1 || quality === 3) { ratio *= 0.75; resize(); } else if (quality === 5) { bloom.enabled = false; sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } else for (const m of flora.meadow) m.g.instanceCount = Math.floor(m.count * (quality === 2 ? 0.55 : 0.3)); frames = 0; slow = 0.016; } }
+  requestAnimationFrame(loop); const raw = clock.getDelta(); if (!paused) step(Math.min(raw, 0.05), false, Math.min(raw, 0.4)); else music(0); draw(raw);
+  // 자동일 때: 느리면 해상도를 조금 줄여 보고, 그래도 느리면 한 단계 낮춤. 찾은 단계는 기억해 둠
+  if (++frames > 40 && document.visibilityState === 'visible') { slow = lerp(slow, Math.min(raw, 0.2), 0.05); if (taste.gfx === 'auto' && slow > 0.026) { const i = ORDER.indexOf(tier); if (tight > 0.8 && slow < 0.045) tight = 0.78; else if (i > 0) { tier = ORDER[slow > 0.08 ? 0 : i - 1]; tight = 1; taste.found = tier; keep(); } else if (tight > 0.6) tight = 0.6; else { frames = -1e9; return; } applyLook(); frames = 0; slow = 0.016; } }
 }
 function starts() { // 제목 화면의 버튼: 저장된 진행에 맞춤
   const d = load(), n = d?.n ?? 0, m = homes.saved(), mid = n > 0 && n < KEYS.length; $('#resume').hidden = !mid; $('#resume').textContent = `이어서 하기 (${n}통 배달함)`; $('#resume').onclick = () => begin(n, d.w ?? []); $('#start').onclick = () => begin(0, []);
@@ -501,6 +522,6 @@ const tools = {bori, boriHome, G, scene, renderer, flora, reland: () => { for (c
   walkTo: p => { auto = p; }, face: a => { heading = a; }, view: a => { yaw = a; pitch = 0.2; idleLook = 0; }, land: () => { ride = auto = null; flying = false; grounded = true; }, air: () => flying, heading: () => heading, run: () => ++mapRun, mapRun: () => mapRun, hour: (...v) => v.length ? hour = v[0] : hour, stopNext: () => { next = null; }, mobile: MOBILE, calm, level, toast, rideTo, pairShot, warp, bag: bagBar, end: endCard, trailOff: () => { beam.visible = trail.visible = false; caption(''); }};
 homes = buildHomes(tools);
 starts();
-resize(); setup(); LIFE.fill(999); hour = 5.2; step(0.001, true); warm(); window.__ready = true; $('#title').classList.remove('wait'); $('#loadmsg').textContent = '못 다한 말을, 하늘 섬에 있는 그 사람에게 전해 드립니다.'; $('#starts').hidden = false;
-window.__world = {bori, place: () => place, G, scene, renderer, camera, rings, music: () => band?.state(), roofAt, warm, step, pos, spots, hosts, words, mail, islets, H, slope, floorAt, giants, LIFE, render: () => composer.render(), go: (x, z) => { auto = {x, z}; }, begin, begin2, beginDay, days, live, rideTo, setup, homes, path: () => auto, press: go, glide, cam: (e, l) => { eye.set(...e); look.set(...l); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); U.uHero.value.copy(eye); for (const m of flora.meadow) { camera.getWorldDirection(v3); m.uC.value.set(eye.x + v3.x * m.S * 0.4, eye.z + v3.z * m.S * 0.4); } sky.drift(isleAt(eye.x, eye.z), 9); sky.drift(isleAt(eye.x, eye.z), 9); }, askMap, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; if ('flying' in o) { flying = o.flying; grounded = !flying; } idleLook = -99; }, info: () => renderer.info.render, state: () => ({quality, ratio, slow, flying, grounded, ride: ride?.t})}; // 브라우저 확인·디버깅용
+setup(); LIFE.fill(999); hour = 5.2; step(0.001, true); applyLook(); step(0.001, true); warm(); window.__ready = true; $('#title').classList.remove('wait'); $('#loadmsg').textContent = '못 다한 말을, 하늘 섬에 있는 그 사람에게 전해 드립니다.'; $('#starts').hidden = false;
+window.__world = {bori, place: () => place, G, scene, renderer, camera, rings, music: () => band?.state(), roofAt, warm, step, pos, spots, hosts, words, mail, islets, H, slope, floorAt, giants, LIFE, render: () => draw(9), look: () => ({tier, ratio}), tier: t => { tier = t; applyLook(); }, go: (x, z) => { auto = {x, z}; }, begin, begin2, beginDay, days, live, rideTo, setup, homes, path: () => auto, press: go, glide, cam: (e, l) => { eye.set(...e); look.set(...l); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); U.uHero.value.copy(eye); for (const m of flora.meadow) { camera.getWorldDirection(v3); m.uC.value.set(eye.x + v3.x * m.S * 0.4, eye.z + v3.z * m.S * 0.4); } sky.drift(isleAt(eye.x, eye.z), 9); sky.drift(isleAt(eye.x, eye.z), 9); }, askMap, set: o => { if ('yaw' in o) yaw = o.yaw; if ('pitch' in o) pitch = o.pitch; if ('zoom' in o) zoom = o.zoom; if ('hour' in o) hour = o.hour; if ('intro' in o) intro = o.intro; if ('flying' in o) { flying = o.flying; grounded = !flying; } idleLook = -99; }, info: () => renderer.info.render, state: () => ({quality: tier, ratio, slow, flying, grounded, ride: ride?.t})}; // 브라우저 확인·디버깅용
 if (!/[?&]manual/.test(location.search)) loop();

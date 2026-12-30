@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import {photoTex, photoNormal} from './world-photo.js';
 
 const {lerp, smoothstep, clamp} = THREE.MathUtils;
-let seed = 11;
+let seed = 11, seed2 = 23;
 export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // 늘 같은 세상이 나오도록 고정 난수
+// 잎과 풀처럼 양이 바뀔 수 있는 것은 rnd2로 뽑음. rnd를 쓰는 횟수가 달라지면 나무·집·별의 자리가 모두 바뀌므로, 예전에 rnd를 쓰던 만큼은 skip으로 넘김
+export const rnd2 = () => (seed2 = (seed2 * 16807) % 2147483647) / 2147483647, skip = n => { while (n-- > 0) rnd(); };
 
 // ---------- 섬 ----------
 export const B = 7, HUB = 7, W = 1560, N = 1536; // 마을 수, 우체국 섬 번호, 지도 한 변(m), 지도 칸 수
@@ -174,6 +176,7 @@ const FEEL = [V4(0.5, 1, 0, 0.3), V4(1, 0, 0, 0.55), V4(0.9, 0, 0, 0.8), V4(1.25
 export const U = {
   uT: {value: 0}, uSun: {value: new THREE.Vector3(0, 1, 0)}, uSunC: {value: new THREE.Color()}, uZen: {value: new THREE.Color()}, uMid: {value: new THREE.Color()}, uHor: {value: new THREE.Color()},
   uH: {value: landTex}, uN: {value: noiseTex}, uPh: {value: photoTex}, uPn: {value: photoNormal}, uHero: {value: new THREE.Vector3(0, -99, 0)}, uPulse: {value: new THREE.Vector4()}, uGlow: {value: 0}, uStar: {value: 0},
+  uFarT: {value: null}, uFarM: {value: new THREE.Matrix4()}, uFarOn: {value: 0}, uMirT: {value: null}, uMirM: {value: new THREE.Matrix4()}, uMirOn: {value: 0}, uMirY: {value: 0}, uCA: {value: null}, uCB: {value: null}, uCK: {value: 1}, // 먼 그늘, 물에 비친 풍경, 구운 구름
   uLife: {value: Array(8).fill(999)}, uIso: {value: isles.map(s => new THREE.Vector2(s.x, s.z))}, // 섬마다 살아난 반지름(m)과 섬 가운데
   uGA: {value: SOIL.map(s => s[0])}, uGB: {value: SOIL.map(s => s[1])}, uGC: {value: SOIL.map(s => s[2])}, uGR: {value: SOIL.map(s => s[3])}, uGP: {value: FEEL},
 };
@@ -218,9 +221,10 @@ vec3 rockSkin(vec3 p, int k, float s, inout vec3 n){
 }
 vec3 surface(vec3 P, vec4 l, inout vec3 n){
   int k = isle(P.xz); vec4 q = uGP[k]; vec2 p = P.xz; float up = n.y, m = texture2D(uN,p/23.0).g, soil = smoothstep(0.66,0.82,up+(m-0.5)*0.14+q.y*0.10+q.z*0.12);
-  vec3 c = ground(p,l,up), rn = n, d = vec3(1.0);
-  if(soil>0.0){ float g = q.y>0.5 ? 4.0 : q.z>0.5 ? 3.0 : 0.0, s = g>2.5 ? 4.6 : 2.4; d = photo(g,p,s); if(l.b>0.05&&g<0.5) d = mix(d,photo(1.0,p,1.9),l.b*0.6); vec2 e = dent(g,p,s); n = normalize(n+vec3(e.x,0.0,e.y)*(0.55+q.z*0.4)); }
-  if(soil<1.0){ vec3 r = rockSkin(P,k,6.5,rn); d = mix(r,d,soil); n = normalize(mix(rn,n,soil)); }
+  vec3 c = ground(p,l,up), rn = n, d = vec3(1.0); float nr = 1.0-smoothstep(7.0,30.0,distance(P,cameraPosition)); // 가까이서 볼 때만 더 잔 결을 겹침
+  if(soil>0.0){ float g = q.y>0.5 ? 4.0 : q.z>0.5 ? 3.0 : 0.0, s = g>2.5 ? 4.6 : 2.4; d = photo(g,p,s); if(l.b>0.05&&g<0.5) d = mix(d,photo(1.0,p,1.9),l.b*0.6); vec2 e = dent(g,p,s); n = normalize(n+vec3(e.x,0.0,e.y)*(0.55+q.z*0.4));
+    if(nr>0.0){ vec2 u = vec2(p.y,-p.x)+7.0; d *= mix(vec3(1.0),clamp(shot(g,u/(s*0.31))*1.05,0.45,1.7),nr*0.55); e = dent(g,u,s*0.31); n = normalize(n+vec3(-e.y,0.0,e.x)*0.38*nr); } }
+  if(soil<1.0){ vec3 r = rockSkin(P,k,6.5,rn); if(nr>0.0) r *= mix(vec3(1.0),clamp(rockSkin(P+3.0,k,1.7,rn)*1.1,0.45,1.7),nr*0.6); d = mix(r,d,soil); n = normalize(mix(rn,n,soil)); }
   return c*d;
 }
 float pulseAt(vec2 p){ float d = (distance(p,uPulse.xy)-uPulse.z)/3.0; return uPulse.w*exp(-d*d); }
@@ -228,11 +232,18 @@ float pulseAt(vec2 p){ float d = (distance(p,uPulse.xy)-uPulse.z)/3.0; return uP
 // 재질에 공용 값과 "먼 곳은 하늘빛으로 물드는" 공기 원근을 넣음. edit(s)로 셰이더를 더 고칠 수 있음.
 // 살아나지 않은 섬 위에서는 잿빛으로 바랜다. 등장인물처럼 늘 제 색인 것은 defines에 SOUL을 넣는다
 // ground: true면 땅에 닿는 쪽이 살짝 어두워져서 물건이 떠 보이지 않음
+// 해 그림자: 가까운 그림자 지도 밖에서는 섬 전체를 덮는 먼 그림자 지도(js/world-shade.js)를 씀. gSun = 그늘까지 셈한 햇빛. 잎과 풀이 빛을 통과시킬 때 씀
+const LIGHTS = (() => {
+  let s = THREE.ShaderChunk.lights_fragment_begin; const at = s.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), head = s.slice(0, at); s = s.slice(at); const line = s.match(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^\n]*\n/)[0];
+  s = s.replace(line, line + `#if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
+      { vec2 nq = abs(vDirectionalShadowCoord[ 0 ].xy-0.5); float nw = smoothstep(0.42,0.49,max(nq.x,nq.y)); if(nw>0.0&&receiveShadow) directLight.color *= mix(1.0,getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ),nw); }
+    #endif\n`).replace(/RE_Direct\( directLight[^\n]*\n/, m => `#if UNROLLED_LOOP_INDEX == 0\n gSun = directLight.color; ${m}#endif\n`); return head + s;
+})();
 export function env(mat, key = '', edit, contact = false) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON + 'varying vec3 vRay;').replace('#include <fog_vertex>', 'vRay = (vec4(mvPosition.xyz,0.0)*viewMatrix).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + 'varying vec3 vRay;').replace('#include <fog_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COMMON + 'varying vec3 vRay; vec3 gSun = vec3(0.0);').replace('#include <lights_fragment_begin>', LIGHTS).replace('#include <fog_fragment>', `
       ${contact ? 'vec3 wq = cameraPosition+vRay; float hq = wq.y-landAt(wq.xz).r, gr = texture2D(uN,vec2(wq.x+wq.z,wq.y*0.35)/7.0).g; gl_FragColor.rgb *= mix(vec3(0.50,0.46,0.40),vec3(1.0),smoothstep(-0.2,1.3,hq+(gr-0.5)*1.6))*(0.80+0.38*gr);' : ''}
       #ifndef SOUL
       { float lf = alive(cameraPosition.xz+vRay.xz), lu = dot(gl_FragColor.rgb,vec3(0.30,0.59,0.11)); gl_FragColor.rgb = mix(mix(lu*vec3(0.90,0.83,0.82),gl_FragColor.rgb,0.12)*0.66,gl_FragColor.rgb,lf); }
