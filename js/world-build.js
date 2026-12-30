@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {B, HUB, U, H, isles, spots, angle, env, canvasTex, rnd} from './world-map.js';
-import {TINT, tube} from './world-flora.js';
+import {CURB, TINT, tube} from './world-flora.js';
 import {PHOTO, GRAIN, rub} from './world-photo.js';
 import {addRoof} from './world-roof.js';
 
@@ -187,7 +187,7 @@ export function buildVillages(scene, solids) {
   const put = (x, z, r, h = 7) => solids.push({x, z, r, y: H(x, z), h});
   for (let i = 0; i < B; i++) {
     here = i; const s = isles[i], y = H(s.x, s.z), a0 = spots[i].home + PI; // a0: 우체국 반대쪽. 우체국 쪽은 트여 있음
-    add(cyl(8.6, 9, 0.5, 48), i === 4 || i === 3 ? 'adobe2' : 'stone', ID, s.x, y - 0.12, s.z, undefined, 3.2); add(new THREE.TorusGeometry(i === 3 ? 4.2 : 2.6, 0.32, 8, 40).rotateX(PI / 2), 'curb', ID, s.x, y + 0.2, s.z);
+    add(cyl(8.6, 9, 0.5, 48), i === 4 || i === 3 ? 'adobe2' : 'stone', ID, s.x, y - 0.12, s.z, undefined, 3.2); add(new THREE.TorusGeometry(CURB[i], 0.32, 8, 40).rotateX(PI / 2), 'curb', ID, s.x, y + 0.2, s.z);
     const ring = (da, r) => { const b = a0 + da, x = s.x + Math.cos(b) * r, z = s.z + Math.sin(b) * r; return [x, z, Math.atan2(s.x - x, s.z - z)]; }; // 앞문이 광장을 봄
     [[-1.32, 16.5], [-0.62, 17.5], [0.66, 17.5], [1.36, 16.5], [2.08, 18.5]].forEach(([da, r], k) => { const [x, z, ry] = ring(da, r); HOUSE[i](frameAt(x, z, ry), k); put(x, z, 3.2); solids[solids.length - 1].roof = addRoof('house', i, k, x, H(x, z), z, ry); });
     { const [x, z, ry] = ring(0.02, 21), g = new THREE.Group(); g.position.set(x, H(x, z), z); g.rotation.y = ry; scene.add(g); LANDMARK[i](frameAt(x, z, ry), g); put(x, z, 3.5, 14); solids[solids.length - 1].roof = addRoof('mark', i, 0, x, H(x, z), z, ry); }
