@@ -96,7 +96,7 @@ export function buildHomes(X) {
   // 종이학이 다음 손님을 종이비행기에 태워 옴
   function next() {
     if (no >= TOTAL) { finish(); return; } const p = now(), k = p.k; G.n = no; G.state = 'seek'; stage = ''; homes.goal = null; homes.cine = null;
-    if (here) { const p2 = here.at(7.6, -6.2), g = here.at(7.4, -3.4); mail.from = V3(pos.x + 60, pos.y + 55, pos.z - 40); mail.t = 0; mail.x = p2.x; mail.z = p2.z; guest = caller(p); if (guest) guest.home = g; X.view(Math.atan2(pos.x - (p2.x + g.x) / 2, pos.z - (p2.z + g.z) / 2)); }
+    if (here) { const p2 = here.at(9.2, -6.6), g = here.at(9.9, -4.0), eye = here.at(6.4, 3.6); mail.from = V3(pos.x + 60, pos.y + 55, pos.z - 40); mail.t = 0; mail.x = p2.x; mail.z = p2.z; guest = caller(p); if (guest) guest.home = g; X.view(Math.atan2(eye.x - pos.x, eye.z - pos.z)); } // 집이 등 뒤를 막지 않게 마당 쪽에서 다음 손님을 봄
     X.mailLetter.visible = true; busy(false); hud(); const S = p.move ? HOSTS[k] : HOMES[k];
     say(p.move ? `${k}번 ${S.who}, 이사하는 날` : k === 13 ? '마지막 손님이 있대요' : `${k}번 집을 찾아온 ${S.who}`, p.move ? '제 섬(버킷)을 찾아서 새집까지 데려다주세요.' : k === 13 ? '종이학에게 가서 이야기를 들어 보세요.' : '이야기를 듣고, 가족의 집을 찾아 주세요.', p.move ? '새집 찾기' : '집 찾기', ask);
   }
