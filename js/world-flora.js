@@ -402,11 +402,11 @@ export function buildFlora(scene, solids, islets) {
     for (const k of [1, 2, 3, 5, 6, 7]) { const s = isles[k], list = []; for (let i = 0; i < 130; i++) { const a = rnd() * 6.283, c = coast(k, a), x = s.x + Math.cos(a) * (c + 0.25), z = s.z + Math.sin(a) * (c + 0.25); list.push({x, z, h: H(s.x + Math.cos(a) * c * 0.999, s.z + Math.sin(a) * c * 0.999) + 0.5, s: 0.5 + rnd() * 0.9, a: Math.PI / 2 - a + (rnd() - 0.5) * 0.7}); } place(g, leafMat('broad', '#fff', {sway: 0}), list, () => pick(BUSH[k])); }
   }
   // 나중에 심는 나무와 꽃덤불(둘째 날에 넓어진 땅). set(0→1): 자란 정도
-  const sow = (list, set) => { const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), c = new THREE.Color(), groups = {}; for (const t of list) (groups[t.kind] ??= []).push(t);
+  const sow = (list, set) => { const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), c = new THREE.Color(), groups = {}; for (const t of list) { (groups[t.kind] ??= []).push(t); if (t.kind === 'shrub') bush.push(t); }
     const meshes = Object.entries(groups).flatMap(([kind, l]) => { const q = kind === 'shrub' ? [null, null, bushGeo, bloomy] : kinds[kind], make = (geo, mat, color, dep) => { const m = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((t, i) => color && m.setColorAt(i, c.set(t.color ?? pick(q[4])))); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (dep) m.customDepthMaterial = dep; set.add(m); return {m, l}; }; return [...(q[0] ? [make(q[0], barks[kind])] : []), make(q[2], q[3], true, leafDepth(kind === 'shrub' ? 'blossom' : texOf[kind] ?? 'broad'))]; });
     return t => { for (const {m, l} of meshes) { l.forEach((p, i) => { const e = clamp((t - (p.late ?? 0)) / 0.45, 0, 1), k = e >= 1 ? 1 : e <= 0 ? 0.001 : 1 + 2.4 * (e - 1) ** 3 + 1.4 * (e - 1) ** 2; m.setMatrixAt(i, M.compose(V(p.x, p.h - 0.15, p.z), Q.setFromAxisAngle(Y, p.a), V(1, 1, 1).multiplyScalar(Math.max(0.001, p.s * k)))); }); m.instanceMatrix.needsUpdate = true; } }; };
   const bloomy = leafMat('blossom'), reseat = k => { const M = new THREE.Matrix4(), hit = new Set(); for (const {m, i, t, sink} of seats) if (t.k === k) { const h = H(t.x, t.z); m.getMatrixAt(i, M); if (Math.abs(M.elements[13] - (h - sink)) < 0.02) continue; t.h = h; M.elements[13] = h - sink; m.setMatrixAt(i, M); hit.add(m); } for (const m of hit) m.instanceMatrix.needsUpdate = true; };
-  return {meadow, water, trees: all, under, top, sow, reseat, home: FOREST.map(([mix]) => mix[0][0])};
+  return {meadow, water, trees: all, bushes: bush, under, top, sow, reseat, home: FOREST.map(([mix]) => mix[0][0])};
 }
 
 // ---------- 배달하면 자라는 큰 나무: 섬마다 그 섬의 나무 ----------

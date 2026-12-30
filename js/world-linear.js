@@ -63,10 +63,10 @@ export function buildStars(X) {
   function map(list) { // 지도에서 고르면 바로 그리로 감
     list([...quests.left().map(r => ({isle: r.q.isle, text: `★ ${r.q.key}`, color: LETTER_TINT[r.q.key[0]], go: () => X.rideTo(r.k.goal, r.q.title)}))], ['별 등대', () => X.rideTo(home, '별 등대로')], bag.length ? `주운 별 ${bag.join(', ')}` : stage === 'end' ? '섬이나 별 등대를 누르면 바람을 타고 가요.' : '★이 있는 섬에 별이 떨어져 있어요. 누르면 바람을 타고 가요.');
   }
-  async function pick(k, lines, wish) { // 별을 주움
-    const run = G.run; bag.push(k); D.save(); chipsUp(); if (lines) { busy(true); for (const [who, l] of lines) { await talk(who, [l]); if (run !== G.run) return; } busy(false); } X.toast(wish, `${k} 별에 담긴 소원, 이름표 ${name(k)}`); seen = ''; prompt();
+  async function pick(k, lines, wish, isle) { // 별을 주움
+    const run = G.run; bag.push(k); D.save(); chipsUp(); if (lines) { busy(true); const near = await X.gather(isle, lines.map(([w, l]) => w || (l.includes('보리') ? '강아지 보리' : '')), stars[k]); if (run !== G.run) return; D.cine = near?.cine ?? null; for (const [who, l, act] of lines) { if (act) near?.act(act); await talk(who, [l]); if (run !== G.run) return; } near?.done(); D.cine = null; busy(false); } X.toast(wish, `${k} 별에 담긴 소원, 이름표 ${name(k)}`); seen = ''; prompt();
   }
-  function found(q) { pick(q.key, q.lines, q.wish); }
+  function found(q) { pick(q.key, q.lines, q.wish, q.isle); }
 
   // ---------- 별 걸기 ----------
   const nodes = (hot, extra = {}) => L.B.map((b, id) => ({id, a: slotAngle(id) + (L.B[(id & 3) + 4] ? (id < 4 ? -0.39 : 0.39) : 0), r: 38, bits: num(L, id), name: sky.names[id], color: COLOR[id & 3], sub: chips([...b.s, ...b.o], 2, hot), cls: extra[id] ?? ''}));

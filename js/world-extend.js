@@ -20,7 +20,7 @@ const PART = {'00': 'a', '01': 'b', '001': 'c', '11': 'd'}; // 갈라지는 정�
 export function buildDoors(X) {
   const {G, scene, pos, tween, wait, talk, say, caption, busy, tone, SCALE, mail} = X;
   const sky = buildGateSky(scene, X.solids), dreams = Object.fromEntries(ALL.map(k => [k, dreamKey(scene, k, name(k))])), fly = new Set(), open = {a: 0, b: 0, c: 0, d: 0};
-  const quests = buildQuests(X, DREAMS.map(q => ({...q, tint: LETTER_TINT[q.key[0]]})), k => dreams[k], q => pick(q.key, q.lines, q.wish));
+  const quests = buildQuests(X, DREAMS.map(q => ({...q, tint: LETTER_TINT[q.key[0]]})), k => dreams[k], q => pick(q.key, q.lines, q.wish, q.isle));
   let E = fresh(), bag = [], placed = [], log = [], stage = 'off', seen = '', where = {}, shut = 0; const D = {cine: null, goal: null, song: 'gate'};
   const home = V(sky.land.x, 0, sky.land.z); home.y = sky.floor(home.x, home.z, SKY + 5);
   const atHome = () => Math.hypot(pos.x, pos.z) < 57 && pos.y > SKY - 6 && pos.y < SKY + 14, garden = () => pos.y > SKY - 8 && pos.y < SKY + 16 && Math.hypot(pos.x, pos.z) > 82 && Math.hypot(pos.x, pos.z) < 152 && sky.floor(pos.x, pos.z, pos.y + 1) > SKY - 12;
@@ -56,7 +56,7 @@ export function buildDoors(X) {
     D.goal = near?.k.goal ?? null; if (near) say(bag.length ? `꿈 ${bag.length}개를 받았어요` : `이웃 ${quests.left().length}명이 꿈을 만들고 있어요`, bag.length ? '더 들러도 되고, 지도에서 문 광장으로 돌아가도 돼요.' : up ? '하늘 문으로 정원을 구경해도 되고, 빛기둥이 솟은 섬으로 가도 돼요.' : '빛기둥이 솟은 섬을 마음대로 골라 가요. 지도에서 골라도 돼요.', '가까운 이웃에게 가기', ride(near.k.goal, near.q.title));
   }
   function map(list) { list(quests.left().map(r => ({isle: r.q.isle, text: `꿈 ${r.q.key}`, color: LETTER_TINT[r.q.key[0]], go: () => X.rideTo(r.k.goal, r.q.title)})), ['문 광장', () => X.rideTo(home, '문 광장으로')], bag.length ? `가진 꿈 ${bag.join(', ')}` : stage === 'end' ? '섬이나 문 광장을 누르면 바람을 타고 가요.' : '표시가 있는 섬에서 이웃이 꿈을 만들고 있어요. 누르면 바람을 타고 가요.'); }
-  async function pick(k, lines, wish) { const run = G.run; bag.push(k); D.save(); chipsUp(); busy(true); for (const [who, l] of lines) { await talk(who, [l]); if (run !== G.run) return; } busy(false); X.toast(wish, `${k} 꿈, 이름표 ${name(k)}`); seen = ''; prompt(); }
+  async function pick(k, lines, wish, isle) { const run = G.run; bag.push(k); D.save(); chipsUp(); busy(true); const near = await X.gather(isle, lines.map(([w, l]) => w || (l.includes('보리') ? '강아지 보리' : '')), dreams[k]); if (run !== G.run) return; D.cine = near?.cine ?? null; for (const [who, l, act] of lines) { if (act) near?.act(act); await talk(who, [l]); if (run !== G.run) return; } near?.done(); D.cine = null; busy(false); X.toast(wish, `${k} 꿈, 이름표 ${name(k)}`); seen = ''; prompt(); }
 
   // ---------- 꿈 보내기 ----------
   function view(o) { // 가운데 문들(안쪽 고리)과 정원들(바깥쪽), 문에서 정원으로 이어진 선
