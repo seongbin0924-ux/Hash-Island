@@ -47,7 +47,7 @@ export function growDepth(grow, wood, map, hinge) { // 그림자도 자란 만�
 
 // 나무가 솟는 연출의 때(0→1). 카메라(world.js), 빛과 돌조각, 소리가 모두 이 값을 같이 씀
 export const BEAT = {seed: 0.045, sprout: 0.11, low: 0.505, peak: 0.565}; // 씨앗이 흙에 닿음, 새싹이 섬, 다 자라 숨을 고름, 꽃이 핌
-export const growth = t => 0.62 * smoothstep(t, 0.10, 0.52) ** 0.9 + 0.38 * (1 - (1 - clamp((t - BEAT.peak + 0.012) / 0.20, 0, 1)) ** 2); // 나무가 다 자란 뒤 숨을 고르고 꽃이 안쪽에서 바깥으로 핌
+export const growth = t => 0.62 * (1 - (1 - clamp((t - 0.10) / 0.42, 0, 1) ** 1.5) ** 1.35) + 0.38 * (1 - (1 - clamp((t - BEAT.peak + 0.012) / 0.20, 0, 1)) ** 2); // 나무가 다 자란 뒤 숨을 고르고 꽃이 안쪽에서 바깥으로 핌
 
 const chip = () => { const g = new THREE.IcosahedronGeometry(0.34, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.75 + 0.45 * Math.abs(Math.sin(x * 23 + y * 41 + z * 17)); p.setXYZ(i, x * k * 1.4, y * k * 0.7, z * k); } g.computeVertexNormals(); return g; }; // 흙덩이
 // 떡잎: 흙을 밀고 올라온 줄기 끝에 마주 난 잎 두 장. 나무가 자라면 여느 나무처럼 시들어 떨어짐
@@ -62,11 +62,11 @@ export function buildRite(scene) {
   const dots = new THREE.Points(geo, opt({
     vertexShader: `uniform float uP,uHt,uT,uPk; attribute float aK; varying float a,w; void main(){ vec3 s = position, q; float l;
       if(aK<0.05){ l = clamp(uP/0.045,0.0,1.0); float r = 0.03+0.16*s.x*s.x, an = s.y*6.283+uT*1.5; q = vec3(cos(an)*r,0.45+2.3*(1.0-l*l)+(s.z-0.5)*0.22*s.x,sin(an)*r); q.y += s.z*0.8*step(0.6,s.x)*(1.0-l); a = (1.0-smoothstep(0.92,1.0,l))*0.55*smoothstep(0.0,0.25,l); }
-      else if(aK<0.12){ float an = s.y*6.283+sin(uT*0.23+s.x*30.0)*0.35, r = 2.4+s.x*9.0; q = vec3(cos(an)*r,0.7+s.z*2.6+sin(uT*0.7+s.y*40.0)*0.35,sin(an)*r); a = smoothstep(0.08,0.2,uP)*(1.0-smoothstep(0.52,0.62,uP))*pow(0.5+0.5*sin(uT*1.7+s.z*50.0),2.0)*0.8; } // 반딧불이
-      else if(aK<0.65){ q = vec3(0.0); a = 0.0; }
+      else if(aK<0.085){ float an = s.y*6.283+sin(uT*0.23+s.x*30.0)*0.35, r = 2.4+s.x*9.0; q = vec3(cos(an)*r,0.7+s.z*2.6+sin(uT*0.7+s.y*40.0)*0.35,sin(an)*r); a = smoothstep(0.08,0.2,uP)*(1.0-smoothstep(0.52,0.62,uP))*pow(0.5+0.5*sin(uT*1.7+s.z*50.0),2.0)*0.7; } // 반딧불이
+      else if(aK<0.86){ q = vec3(0.0); a = 0.0; }
       else { l = clamp((uP-uPk-s.x*0.10)/0.40,0.0,1.0); float an = s.y*6.283, r = uHt*(0.12+0.34*sqrt(s.x)); q = vec3(cos(an)*r*(1.0+l*0.5),uHt*(0.55+0.4*s.z)-l*uHt*0.22,sin(an)*r*(1.0+l*0.5)); q.xz += vec2(sin(uT+s.x*20.0),cos(uT*0.8+s.y*20.0))*l; a = step(0.001,l)*sin(l*3.1416)*0.6; } // 꽃에서 떨어지는 빛가루
-      w = fract(aK*77.7); vec4 v = modelViewMatrix*vec4(q,1.0); gl_PointSize = clamp((200.0+w*300.0)/-v.z,1.5,30.0)*(0.4+0.6*a); a *= (0.75+0.25*sin(uT*9.0+w*50.0))*(aK<0.05 ? 1.0 : smoothstep(2.0,7.0,-v.z)); gl_Position = projectionMatrix*v; }`,
-    fragmentShader: 'uniform vec3 uCol; varying float a,w; void main(){ float d = length(gl_PointCoord-0.5)*2.0; float c = smoothstep(1.0,0.0,d); gl_FragColor = vec4(mix(uCol,vec3(1.0,0.93,0.72),0.35+w*0.4)*(c*c*1.3+smoothstep(0.35,0.0,d)*1.6)*a,1.0); }'}));
+      w = fract(aK*77.7); vec4 v = modelViewMatrix*vec4(q,1.0); gl_PointSize = clamp((aK<0.05 ? 150.0+w*200.0 : 90.0+w*130.0)/-v.z,1.5,22.0)*(0.4+0.6*a); a *= (0.75+0.25*sin(uT*9.0+w*50.0))*(aK<0.05 ? 1.0 : smoothstep(2.0,7.0,-v.z)); gl_Position = projectionMatrix*v; }`,
+    fragmentShader: 'uniform vec3 uCol; varying float a,w; void main(){ float d = length(gl_PointCoord-0.5)*2.0; float c = smoothstep(1.0,0.0,d); gl_FragColor = vec4(mix(uCol,vec3(1.0,0.80,0.42),0.6+w*0.4)*(c*c*0.9+smoothstep(0.35,0.0,d)*1.5)*a,1.0); }'}));
   const sprout = new THREE.Mesh(seedling(), new THREE.ShaderMaterial({uniforms: {...uniforms, ...seed}, side: THREE.DoubleSide, vertexShader: `uniform float uOpen,uTall,uStem; attribute vec2 aL; varying float v; void main(){ vec3 p; v = aL.y;
       if(aL.x>8.0) p = vec3(position.x*0.016*min(1.0,uTall*4.0)*uStem,0.42*uTall+position.y*0.55*uTall,position.z*0.016*min(1.0,uTall*4.0)*uStem);
       else { float L = 0.30*min(1.0,uTall*1.6), lift = mix(1.45,0.35,uOpen); vec2 f = vec2(cos(aL.x),sin(aL.x)); float out0 = dot(position.xz,f), side = dot(position.xz,vec2(-f.y,f.x)); vec2 q = vec2(out0*cos(lift)-position.y*sin(lift),out0*sin(lift)+position.y*cos(lift)); p = vec3(f.x*q.x-f.y*side*(0.3+0.7*uOpen),q.y,f.y*q.x+f.x*side*(0.3+0.7*uOpen))*L; p.y += 0.42*uTall; v *= 0.8+0.35*out0; }
