@@ -40,7 +40,7 @@ export class Lens extends Pass {
         if(uAO>0.0){ float s = 0.0, W = 0.0; for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++){ vec2 q = texture2D(tShade,v+(vec2(float(x),float(y))-0.5)*uPx).rg; float w = 1.0/(0.02+abs(q.g-z)/z*8.0); s += q.r*w; W += w; }
           float a = mix(1.0,s/W,uAO); c *= mix(vec3(a),vec3(1.0),smoothstep(1.0,2.2,max(c.r,max(c.g,c.b)))) + (1.0-a)*vec3(0.05,0.03,0.05); }
         if(uBeam>0.0){ float s = 0.0, W = 0.0; for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++){ vec2 q = texture2D(tBeam,v+(vec2(float(x),float(y))-0.5)*uPx).rg; float w = 1.0/(0.03+abs(q.g-z)/z*4.0); s += q.r*w; W += w; }
-          vec3 d = normalize((uCam*vec4(posAt(v),0.0)).xyz); float f = max(dot(d,uSun),0.0); c += uSunC*(s/W)*uBeam*(0.0002+0.0022*pow(f,4.0)+0.0042*pow(f,16.0))*(1.0-0.55*smoothstep(0.5,1.6,dot(c,vec3(0.33)))); }
+          vec3 d = normalize((uCam*vec4(posAt(v),0.0)).xyz); float f = max(dot(d,uSun),0.0); c += uSunC*(s/W)*uBeam*(0.0021*pow(f,5.0)+0.0042*pow(f,16.0))*(1.0-0.55*smoothstep(0.5,1.6,dot(c,vec3(0.33)))); }
         gl_FragColor = vec4(c,1.0);
       }`});
     // 빛줄기: 눈에서 물건까지 나아가며 햇빛이 닿는 구간만 더함. 가까이는 또렷한 그림자 지도, 멀리는 먼 그림자 지도를 읽음

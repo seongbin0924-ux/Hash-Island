@@ -401,7 +401,7 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.8, 1.0); comp
 // 해가 보일 때 빛줄기, 그늘은 보랏빛·밝은 곳은 복숭앗빛으로 물들이기, 가장자리 어둡게
 const rays = new ShaderPass({uniforms: {tDiffuse: {value: null}, uS: {value: V3()}}, vertexShader: VS, fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uS; varying vec2 v;
   void main(){ vec4 c = texture2D(tDiffuse,v); float rn = fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);
-  if(uS.z>0.01){ vec2 d = (uS.xy-v)/26.0, p = v+d*rn; vec3 g = vec3(0.0); float w = 1.0; for(int i=0;i<24;i++){ p += d; if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0) break; vec3 s = min(texture2D(tDiffuse,p).rgb,vec3(3.0)); g += max(s-1.05,0.0)*w; w *= 0.95; } c.rgb += min(g*0.022,vec3(0.28))*uS.z; }
+  if(uS.z>0.01){ vec2 d = (uS.xy-v)/26.0, p = v+d*rn; vec3 g = vec3(0.0); float w = 1.0; for(int i=0;i<24;i++){ p += d; if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0) break; vec3 s = min(texture2D(tDiffuse,p).rgb,vec3(3.0)); g += max(s-1.5,0.0)*w; w *= 0.95; } c.rgb += min(g*0.022,vec3(0.15))*uS.z; }
   float l = dot(c.rgb,vec3(0.25,0.65,0.1)); c.rgb *= 1.0+0.50*exp(-l*11.0); c.rgb = max(mix(vec3(l),c.rgb,1.10),0.0); c.rgb += vec3(0.010,0.006,0.016)*(1.0-smoothstep(0.0,0.35,l)); c.rgb *= mix(vec3(1.0),vec3(1.03,1.0,0.97),smoothstep(0.25,0.9,l));
   vec2 q = v-0.5; c.rgb *= 1.0-dot(q,q)*0.36; c.rgb += (rn-0.5)*0.006; gl_FragColor = c; }`}); composer.addPass(rays); composer.addPass(new OutputPass());
 let ratio = 1, slow = 0.016, frames = 0, tier = pickLevel(), fov = 52, tight = 1; const L = () => LEVEL[tier];

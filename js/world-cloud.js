@@ -56,7 +56,7 @@ export function buildClouds(renderer) {
 export const CLOUDS = `uniform sampler2D uCA,uCB; uniform float uCK;
 vec3 withClouds(vec3 c, vec3 r, float s){
   float y = max(r.y,0.0); vec2 q = vec2(fract(atan(r.x,r.z)/6.2831853+uT*0.00016),sqrt(y)); vec4 k = mix(textureLod(uCA,q,0.0),textureLod(uCB,q,0.0),uCK); if(k.a<0.003||r.y<-0.02) return c; k.rgb /= k.a;
-  float night = uStar*0.55; vec3 lite = uSunC*(0.92+pow(s,5.0)*0.36+pow(s,40.0)*0.9)*(1.0-uStar*0.45)+uHor*0.10, dark = mix(uMid,uZen,0.42)*0.92+uHor*0.16;
+  float night = uStar*0.55; vec3 lite = uSunC*(0.92+pow(s,5.0)*0.36+pow(s,40.0)*0.9)*(1.0-uStar*0.45)+uHor*0.10, dark = mix(uMid,uZen,0.34)*1.02+uHor*0.34*(1.0-uStar*0.6);
   vec3 col = lite*k.r+dark*k.g*(1.0-night*0.4); col += uSunC*pow(s,9.0)*0.45*(1.0-k.a); // 해 앞의 얇은 가장자리는 은빛으로 빛남
   float haze = 1.0-exp(-pow(k.b*1.35,1.7)); col = mix(col,skyCol(normalize(vec3(r.x,y*0.7+0.03,r.z))),clamp(haze,0.0,0.92)); return mix(c,col,smoothstep(0.0,0.95,k.a)*smoothstep(-0.004,0.03,r.y));
 }`;
