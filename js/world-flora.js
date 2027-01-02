@@ -419,7 +419,7 @@ export function sprout(tg, tc, cg, kind, cc, o, ready) { // u.value 0→1에 따
   for (const m of [t, c]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.defines = {...m.material.defines, SOUL: ''}; } // SOUL: 자라는 동안에도 제 색
   return {u, meshes: [t, c]};
 }
-export const YOUNG = 0.58; // 첫째 날에 자라는 어린나무의 키
+export const YOUNG = 0.3; // 첫째 날에 자라는 어린나무의 키(다 큰 나무는 1). 둘째 날 첫 장면에서 1까지 자람
 export const CURB = [2.6, 2.6, 2.6, 4.2, 3.4, 2.6, 2.6]; // 큰 나무 둘레돌의 반지름
 export const SEED = {value: new THREE.Vector4()}; // 흙 속에서 빛나는 씨앗: 자리와 밝기
 export function buildGiants(scene) {
@@ -448,7 +448,7 @@ export function buildGiants(scene) {
     // 가지에 걸린 작은 등불. 꽃이 핀 뒤에 하나씩 부풀어 켜짐
     const P = [], C = [], n = i === 4 ? 26 : 46; for (let k = 0; k < n; k++) { const q = Math.floor(rnd() * cg.attributes.position.count), c = cg.attributes.aC, x = c.getX(q), y = c.getY(q) - 0.25, z = c.getZ(q), b = new THREE.SphereGeometry(0.17, 8, 6).translate(x, y, z); P.push(b); for (let j = 0; j < b.attributes.position.count; j++) C.push(x, y + 0.17, z); }
     const bulbGeo = mergeGeometries(P); bulbGeo.setAttribute('aC', new THREE.Float32BufferAttribute(C, 3)); const glowMat = new THREE.MeshBasicMaterial({color: '#ffd9a0'}); glowMat.onBeforeCompile = q => { q.uniforms.uGrow = u; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aC; uniform float uGrow;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = aC+(transformed-aC)*smoothstep(0.0,0.05,uGrow-0.90-0.05*fract(aC.x*7.3));'); }; glowMat.customProgramCacheKey = () => 'bulb'; const bulbs = new THREE.Mesh(bulbGeo, glowMat); g.add(bulbs);
-    cg.computeBoundingBox(); const high = cg.boundingBox.max.y * k; return {g, bulbs, u, top: high, size: 0, tall(v) { this.v = v; this.top = high * v; g.scale.setScalar(k * v); foot[0].visible = v < 1; foot[1].visible = v >= 1; }}; // size 0→1: 자란 정도. tall(v): 나무의 키. 첫째 날에는 어린나무(YOUNG)이고 둘째 날부터 다 큰 나무(1)
+    cg.computeBoundingBox(); const high = cg.boundingBox.max.y * k; return {g, bulbs, u, top: high, size: 0, tall(v) { this.v = v; this.top = high * v; g.scale.setScalar(k * v); foot[0].visible = v < 0.65; foot[0].scale.setScalar(YOUNG / v); foot[1].visible = v > YOUNG; }}; // size 0→1: 자란 정도. tall(v): 나무의 키. 첫째 날에는 어린나무(YOUNG)이고 둘째 날 첫 장면에서 다 큰 나무(1)가 됨. 그 사이에는 어린 뿌리가 제 크기로 남아 있다가 굵어진 뿌리에 묻힘
   });
   // 큰 나무 아래의 빛은 하나만 두고 가까운 나무로 옮겨 다님. 빛의 개수가 바뀌면 모든 재질을 다시 컴파일하느라 화면이 멈추므로, 숨긴 그룹 안에 두지 않음
   list.light = new THREE.PointLight('#ffffff', 0, 52, 1.4); scene.add(list.light); return list;

@@ -1,10 +1,10 @@
 // 둘째 날 "이사하는 날": 체이닝. 섬(버킷)마다 집은 한 채. 번호 % 7 섬에 살고, 집이 차 있으면 그 섬 뒤에 부속 섬(체인)을 이어 붙인다.
-// 첫 장면(공사가 끝난 하늘 섬, 8번 이사) → 이사 세 번(15, 10, 13 = 삽입) → 가족이 찾아옴 일곱 번(첫 집부터 문패 확인 = 탐색)
+// 첫 장면(어린나무가 큰 나무로 자람, 8번 이사) → 이사 세 번(15, 10, 13 = 삽입) → 가족이 찾아옴 일곱 번(첫 집부터 문패 확인 = 탐색)
 // 자리는 js/hashing.js의 chainPut(), 찾을 때 두드리는 문은 chainFind()로만 구한다. 글은 world-story2.js, 부속 섬 모양은 world-annex.js
 import * as THREE from 'three';
 import {probe, chainPut, chainFind} from './hashing.js';
 import {B, U, isles, spots, angle, ANNEX, DOOR} from './world-map.js';
-import {TINT} from './world-flora.js';
+import {TINT, YOUNG} from './world-flora.js';
 import {person} from './world-cast.js';
 import {buildAnnex, doorSign, paperPlane} from './world-annex.js';
 import {buildGrowth} from './world-grow.js';
@@ -58,7 +58,7 @@ export function buildHomes(X) {
     },
     reset(n) { // n번째 일까지 마친 모습. 섬은 다 넓어졌고 나무도 다 자람
       for (const m of moves.splice(0)) m.done(); film = false; plane.visible = false; homes.cine = homes.goal = null; stage = ''; here = null; no = n; T = Array(B).fill(null); const keys = [...BASE, ...PLAN.slice(0, Math.min(n, MOVES)).map(p => p.k)]; for (const k of keys) chainPut(T, k, B);
-      annexes.forEach((a, m) => { const on = (T[a.q.i]?.length ?? 0) > a.q.n + 1 ? 1 : 0; if (a.up !== on) a.set(on); party[m].set(on); }); for (const p of plots) p.set(1); for (const g of X.giants) g.tall(1); X.reland(); showSigns(); if (keys.includes(15)) bori.camp(boriCamp()); for (const k of keys) settled(k);
+      annexes.forEach((a, m) => { const on = (T[a.q.i]?.length ?? 0) > a.q.n + 1 ? 1 : 0; if (a.up !== on) a.set(on); party[m].set(on); }); for (const p of plots) p.set(1); for (const g of X.giants) { g.tall(1); g.size = 1; } X.reland(); showSigns(); if (keys.includes(15)) bori.camp(boriCamp()); for (const k of keys) settled(k);
       G.steps = PLAN.slice(0, n).reduce((s, p) => s + (p.move ? 0 : chainFind(T, p.k, B).path.length), 0); mail.x = 1.9; mail.z = 1.2; guest = null;
       if (n < TOTAL) { guest = caller(PLAN[n]); if (guest) set(guest, {x: 4.4, z: 0.6}, 0); }
     },
@@ -70,19 +70,24 @@ export function buildHomes(X) {
   function showSigns() { signs.forEach((l, i) => l.forEach((s, n) => { s.g.visible = !n || annexOf(i, n - 1).up >= 1; const k = T[i]?.[n] ?? null; if (s.g.userData.k !== k) s.set(k); })); }
   function caller(p) { const c = p.move ? hostOf(p.k) : neighbor(p.k); if (c) { c.say = [(p.move ? HOSTS : HOMES)[p.k].ask]; c.line = 0; c.mood = 'warm'; c.near = c.lock = c.away = false; if (p.k === 15 && p.move) { bori.reset(); c.carry = 'leash'; bori.act('leash'); } } return c; } // 이번에 데려다줄 손님
 
-  // ---------- 첫 장면: 수십 년의 공사. 섬 전체를 보다가, 1번 섬 뒤로 부속 섬이 이어지고 8번이 이사 옴 ----------
+  // ---------- 첫 장면: 수십 년. 어린나무가 큰 나무로 자라고, 1번 섬 뒤로 부속 섬이 이어지고 8번이 이사 옴 ----------
   async function prologue() {
     const run = G.run, more = X.mobile ? '' : ' (Space를 누르고 있으면 빨리)', wide = innerWidth < innerHeight ? 1.45 : 1; film = true; let u = 0;
-    // 공사가 끝난 하늘 섬 전체 → 벚나무가 다 자란 1번 섬. 땅이 솟는 모습은 부속 섬(체인)이 이어질 때만 보여 줌
-    for (const p of plots) p.set(1); for (const g of X.giants) g.tall(1); X.reland(); X.hour(0.5); for (const k of [1, 4, 5]) { chainPut(T, k, B); settled(k); } showSigns();
-    const s1 = isles[1], y1 = floorAt(s1.x, s1.z), a1 = annexOf(1, 0).q.a; let cut = -1;
-    homes.cine = {k: 1.6, cut: true, focus: V3(0, 20, 0), f(e, l) {
-      const n = u < 0.5 ? 0 : 1; if (n !== cut) { cut = n; this.cut = true; this.focus = n ? V3(s1.x, y1, s1.z) : V3(0, 20, 0); }
-      if (!n) { const a = 0.42 + u * 0.7, d = 300 * wide; e.set(Math.sin(a) * d - 20, 84 - u * 30, Math.cos(a) * d); l.set(-30, 34, -60); return; }
-      const v = (u - 0.5) * 2, a = a1 + 2.5 - v * 0.35, d = (64 - v * 8) * wide; e.set(s1.x + Math.cos(a) * d, y1 + 24 - v * 4, s1.z + Math.sin(a) * d); l.set(s1.x, y1 + 9, s1.z);
+    // 첫째 날에 심은 어린 벚나무 곁 → 해가 몇 번 지나가는 동안 큰 나무로 자라며 물러남 → 나무가 다 자란 하늘 섬 전체. 땅이 솟는 모습은 부속 섬(체인)이 이어질 때만 보여 줌
+    for (const p of plots) p.set(1); X.reland(); X.hour(0.5); for (const k of [1, 4, 5]) { chainPut(T, k, B); settled(k); } showSigns();
+    const s1 = isles[1], y1 = floorAt(s1.x, s1.z), a1 = spots[1].home; let cut = -1;
+    // u: 0→1. 키는 어린나무에서 다 큰 나무로, 꽃은 해마다 오므렸다가 다시 핌(세 번). 섬마다 조금씩 늦게 자라 전체 장면에서도 자라는 것이 보임
+    const age = u => X.giants.forEach((g, i) => { const v = smoothstep(u, 0.10, i === 1 ? 0.60 : 0.72 + (i * 3 % 7) * 0.025); g.tall(lerp(YOUNG, 1, v)); g.size = 1 - 0.34 * Math.sin(v * Math.PI * 3) ** 2; }); age(0);
+    homes.cine = {k: 1.6, cut: true, focus: V3(s1.x, y1, s1.z), f(e, l) {
+      const n = u < 0.62 ? 0 : 1; if (n !== cut) { cut = n; this.cut = true; this.focus = n ? V3(0, 20, 0) : V3(s1.x, y1, s1.z); }
+      if (n) { const v = (u - 0.62) / 0.38, a = 0.42 + v * 0.35, d = 300 * wide; e.set(Math.sin(a) * d - 20, 84 - v * 15, Math.cos(a) * d); l.set(-30, 34, -60); return; }
+      const v = smoothstep(u, 0.08, 0.60), a = a1 + 0.3 - v * 0.45, d = lerp(34, 54, v) * wide; e.set(s1.x + Math.cos(a) * d, y1 + lerp(5, 9, v), s1.z + Math.sin(a) * d); l.set(s1.x, y1 + lerp(8, 17, v), s1.z); // 나무가 크는 것보다 적게 물러나야 집들과 견주어 커지는 것이 보임
     }};
-    [131, 196, 262, 330, 392].forEach((f, i) => tone(f, i * 0.7, 0.07, 6, 'triangle', 0.8)); let line = -1;
-    await tween(10, t => { u = t; const n = t < 0.5 ? 0 : 1; if (n !== line) { line = n; caption(VISTA2[n] + (n ? '' : more)); } }); if (run !== G.run) return;
+    [131, 196, 262, 330, 392].forEach((f, i) => tone(f, i * 0.9, 0.07, 7, 'triangle', 0.8)); let line = -1, year = 0;
+    await tween(14, t => {
+      u = t; age(t); const y = clamp((t - 0.10) / 0.50, 0, 1); X.hour(0.5 + 4.5 * Math.sin(y * Math.PI * 2) ** 2); // 해가 두 번 기울었다가 다시 밝아 옴
+      const k = Math.floor(y * 9); if (k > year) { year = k; tone(SCALE[k], 0, 0.05, 2.4); } const n = t < 0.62 ? 0 : 1; if (n !== line) { line = n; caption(VISTA2[n] + (n ? '' : more)); }
+    }); if (run !== G.run) return; age(1); X.hour(0.5);
     // 8번: 2번 섬에서 1번 섬의 체인으로
     const k = 8, an = annexOf(1, 0), q = an.q, mid = an.mid, c = hostOf(k); u = 0; let near = 0, bell = 0; line = -1;
     homes.cine = {k: 2.2, cut: true, focus: mid, f: (e, l) => { const a = q.a + 1.62 - u * 0.75, d = lerp((56 - smoothstep(u, 0.5, 1) * 14) * wide, 25, near); e.set(mid.x + Math.cos(a) * d + q.c * near * 8, an.y + lerp(9 + smoothstep(u, 0, 0.5) * 7, 8, near), mid.z + Math.sin(a) * d + q.d * near * 8); l.set(mid.x + q.c * lerp(6, 13, near), an.y - 4 + smoothstep(u, 0.1, 0.5) * 5 + near, mid.z + q.d * lerp(6, 13, near)); }};
