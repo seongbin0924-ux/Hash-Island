@@ -1,6 +1,8 @@
 // 하늘: 편지를 전할수록 새벽 → 낮 → 분홍 노을 → 별밤으로 흐르는 빛, 구름바다, 떠다니는 구름, 섬마다 다른 꽃잎과 눈
 import * as THREE from 'three';
-import {U, COMMON, CLOUD, HUB, isles, coast, canvasTex, rnd} from './world-map.js';
+import {U, COMMON, CLOUD, HUB, isles, coast, canvasTex, rnd, rnd2, skip} from './world-map.js';
+import {CLOUDS} from './world-cloud.js';
+import {FAR} from './world-shade.js';
 
 const {lerp} = THREE.MathUtils;
 const C = (r, g, b) => new THREE.Color(r, g, b);
@@ -23,7 +25,7 @@ export function setLight(h, {sun, hemi}, hush = 0) { // hush: 나무가 솟는 �
   U.uSunC.value.copy(a[2]).lerp(b[2], f).multiplyScalar(0.33);
   U.uZen.value.copy(a[3]).lerp(b[3], f); U.uMid.value.copy(a[4]).lerp(b[4], f); U.uHor.value.copy(a[5]).lerp(b[5], f);
   U.uGlow.value = lerp(a[8], b[8], f); U.uStar.value = lerp(a[9], b[9], f);
-  sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.55; hemi.color.copy(a[6]).lerp(b[6], f); hemi.groundColor.copy(a[7]).lerp(b[7], f); hemi.intensity = 0.92;
+  sun.color.copy(a[2]).lerp(b[2], f); sun.intensity = 1.55; hemi.color.copy(a[6]).lerp(b[6], f); hemi.groundColor.copy(a[7]).lerp(b[7], f); hemi.intensity = 1.65;
   if (hush > 0) { const n = LIGHT[LIGHT.length - 1], k = hush * 0.94; U.uZen.value.lerp(n[3], k); U.uMid.value.lerp(n[4], k); U.uHor.value.lerp(n[5], k); U.uSunC.value.lerp(sun.color.clone().copy(n[2]).multiplyScalar(0.33), k); sun.color.lerp(n[2], k); hemi.color.lerp(n[6], k); hemi.groundColor.lerp(n[7], k); U.uGlow.value = lerp(U.uGlow.value, n[8], k); U.uStar.value = lerp(U.uStar.value, n[9], k); }
 }
 
@@ -37,7 +39,6 @@ export function buildAir(renderer, scene) {
 
 const DOME = `varying vec3 d;
 float dens(vec2 p){ return texture2D(uN,p).r*0.62 + texture2D(uN,p*2.7+0.3).g*0.27 + texture2D(uN,p*7.0).a*0.11; }
-float tower(vec2 p){ return texture2D(uN,p).r*0.60 + texture2D(uN,p*vec2(3.0,2.6)+0.4).g*0.32 + texture2D(uN,p*vec2(8.0,7.0)).a*0.08; }
 void main(){
   vec3 r = normalize(d), c = skyCol(r); float s = max(dot(r,uSun),0.0), y = r.y;
   c += uSunC*smoothstep(0.99950,0.99978,s)*mix(9.0,5.0,uStar);
@@ -51,7 +52,6 @@ void main(){
     float cur = smoothstep(0.0,0.03,cu)*exp(-cu*6.5)*(0.45+0.55*texture2D(uN,vec2(az*2.4,uT*0.01)).a);
     c += uStar*uStar*cur*mix(vec3(0.16,0.72,0.55),vec3(0.62,0.22,0.68),smoothstep(0.0,0.26,cu))*0.55*smoothstep(2.4,0.6,abs(az));
   }
-  float az = atan(r.x,r.z)/6.2831853;
   vec3 dark = mix(uMid,uZen,0.40)*0.84, lite = uSunC*0.50 + uHor*0.40;
   if(y>0.0){ // 높은 새털구름
     vec2 p = r.xz/(y+0.16)*0.085 + vec2(uT*0.0009,uT*0.0004); float q = dens(p), a = smoothstep(0.58,0.80,q);
@@ -59,14 +59,7 @@ void main(){
     vec3 cl = mix(dark,lite,lit*(1.0-0.45*smoothstep(0.6,0.85,q))) + uSunC*pow(s,8.0)*(1.0-a)*0.5;
     c = mix(c,cl,a*smoothstep(0.10,0.4,y)*mix(0.62,0.16,uStar));
   }
-  for(int i=0;i<2;i++){ // 지평선에 솟은 뭉게구름 두 겹
-    float f = float(i); vec2 p = vec2(az*(7.0-f*2.0)+f*0.37+uT*0.0006,y*(1.35-f*0.35)+f*0.31);
-    float top = (0.01+0.30*smoothstep(0.36,0.74,texture2D(uN,vec2(az*(3.0+f)+f*0.6,0.7)).r))*(1.0-f*0.38), q = tower(p+(vec2(texture2D(uN,p*1.7).g,texture2D(uN,p*1.7+0.5).g)-0.5)*0.045);
-    float rim = top-y+(q-0.5)*0.40, a = smoothstep(0.0,0.055,rim), q2 = tower(p+vec2(sign(sin(atan(uSun.x,uSun.z)-az*6.2831853))*0.012,0.026));
-    float lit = clamp(0.34+(q-q2)*3.6+smoothstep(0.13,0.0,rim)*0.55,0.0,1.0);
-    vec3 cl = mix(mix(uMid,uHor,0.30)*0.78,lite*1.15,lit) + uSunC*pow(s,10.0)*0.35;
-    c = mix(c,mix(cl,c,0.08+f*0.10+exp(-max(y,0.0)*15.0)*0.70),a*step(-0.03,y));
-  }
+  c = withClouds(c,r,s);
   gl_FragColor = vec4(c,1.0);
 }`;
 const SEA = `
@@ -75,15 +68,18 @@ float seaH(vec2 p, float lod){ vec2 q = p+vec2(uT*1.6,uT*0.7); float a = bil(tex
 // 그물 꼭짓점용 높이. 그물은 카메라를 따라 움직이므로, 꼭짓점 간격(gap)보다 잔 굴곡을 지우지 않으면 움직일 때마다 구름이 떨린다
 float seaV(vec2 p, float gap){ vec2 q = p+vec2(uT*1.6,uT*0.7); float g = log2(gap*256.0*2.5), a = bil(textureLod(uN,q/1700.0,max(g-log2(1700.0),2.0)).r), b = bil(textureLod(uN,q/760.0+0.3,max(g-log2(760.0),2.0)).g), c = textureLod(uN,q/330.0+0.7,max(g-log2(330.0),2.0)).g; return a*24.0+b*24.0+c*20.0; }`;
 
-const puffTex = () => canvasTex(256, (g, n) => { // 몽글몽글한 구름 한 덩이: 위는 밝고 아래는 그늘
-  const blob = (x, y, r, a, l) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${l},${l},${l},${a})`); q.addColorStop(0.6, `rgba(${l},${l},${l},${a * 0.6})`); q.addColorStop(1, `rgba(${l},${l},${l},0)`); g.fillStyle = q; g.fillRect(0, 0, n, n); };
-  for (let i = 0; i < 230; i++) { const x = n * (0.5 + (rnd() - 0.5) * 0.74), e = Math.max(0.08, 1 - (Math.abs(x / n - 0.5) * 2.5) ** 2), y = n * (0.70 - rnd() * 0.46 * e), r = n * (0.035 + rnd() * 0.075 * (0.5 + e * 0.5)); blob(x, y, r, 0.62, 118 + (1 - y / n) * 190 + rnd() * 16); }
-}, false);
+// 뭉게구름 네 가지: 크고 작은 솜뭉치를 뒤에서부터 겹쳐 그리고(r: 햇빛이 닿은 정도), 가장자리는 잔 무늬로 풀어 줌
+const puffTex = () => { skip(920); const N = 512, c = document.createElement('canvas'); c.width = c.height = N * 2; const g = c.getContext('2d', {willReadFrequently: true});
+  for (let k = 0; k < 4; k++) { g.save(); g.translate(k % 2 * N, (k >> 1) * N); g.beginPath(); g.rect(0, 0, N, N); g.clip(); const hill = [0, 1, 2, 3, 4].map(i => [0.24 + i * 0.13 + (rnd2() - 0.5) * 0.08, 0.10 + rnd2() * 0.24 * (1 - Math.abs(i - 2) * 0.28), 0.09 + rnd2() * 0.05]), top = x => Math.max(...hill.map(([a, h, w]) => h * Math.exp(-(((x - a) / w) ** 2)))) + 0.05 * Math.max(0, 1 - ((x - 0.5) / 0.40) ** 2);
+    for (let i = 0; i < 520; i++) { const f = i / 520, x = 0.5 + (rnd2() - 0.5) * 0.76, h = top(x), up = Math.sqrt(rnd2()) * (1 - f * 0.25), y = 0.76 - h * 1.5 * up, r = (0.022 + rnd2() * 0.055 * (0.4 + Math.min(1, h * 4))) * (1.25 - f * 0.6), l = 70 + 150 * Math.min(1, up * (0.35 + h * 2.6)) + rnd2() * 26;
+      const q = g.createRadialGradient((x - r * 0.25) * N, (y - r * 0.45) * N, 0, x * N, y * N, r * N), p = Math.min(255, l + 34), o = Math.max(0, l - 34); q.addColorStop(0, `rgba(${p},${p},${p},.95)`); q.addColorStop(0.62, `rgba(${l},${l},${l},.80)`); q.addColorStop(1, `rgba(${o},${o},${o},0)`); g.fillStyle = q; g.fillRect((x - r) * N, (y - r) * N, r * 2 * N, r * 2 * N); } g.restore(); }
+  const d = g.getImageData(0, 0, N * 2, N * 2), n = U.uN.value.image, w = n.width; for (let y = 0; y < N * 2; y++) for (let x = 0; x < N * 2; x++) { const i = (y * N * 2 + x) * 4, e = n.data[((y >> 1) % w * w + (x >> 1) % w) * 4 + 1] / 255 * 0.6 + n.data[((y % w) * w + x % w) * 4 + 3] / 255 * 0.4, a = d.data[i + 3] / 255, v = Math.min(1, Math.max(0, (a - 0.12 - e * 0.55) / 0.42)); d.data[i + 3] = 255 * v * v * (3 - 2 * v); }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; };
 
 export function buildSky(scene) {
   const add = m => { m.frustumCulled = false; scene.add(m); return m; };
   const dome = add(new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 32), new THREE.ShaderMaterial({uniforms: U, side: THREE.BackSide, depthWrite: false,
-    vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.0); gl_Position = p.xyww; }', fragmentShader: COMMON + DOME}))); dome.renderOrder = -10;
+    vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.0); gl_Position = p.xyww; }', fragmentShader: COMMON + CLOUDS + DOME}))); dome.renderOrder = -10;
 
   // 구름바다: 카메라를 따라다니는 둥근 그물. 멀리는 하늘과 섞임
   const g = new THREE.BufferGeometry(), P = [], I = [], rings = 150, segs = 288;
@@ -91,14 +87,17 @@ export function buildSky(scene) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
   const sea = add(new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, side: THREE.DoubleSide,
     vertexShader: COMMON + SEA + `varying vec3 w; void main(){ float r = length(position.xz), gap = max(r*0.0218,3600.0*2.6/150.0*pow(r/3600.0,0.615)); w = position+vec3(cameraPosition.x,0.0,cameraPosition.z)+modelMatrix[3].xyz; w.y = ${CLOUD}.0-34.0+seaV(w.xz,gap); gl_Position = projectionMatrix*viewMatrix*vec4(w,1.0); }`,
-    fragmentShader: COMMON + SEA + `varying vec3 w;
+    fragmentShader: COMMON + FAR + SEA + `varying vec3 w;
       float fine(vec2 p){ vec2 q = p+vec2(uT*1.6,uT*0.7); return seaH(p,0.0)+bil(texture2D(uN,q/260.0).g)*7.0+bil(texture2D(uN,q/210.0+0.4).a)*2.6; }
       void main(){
         vec3 v = w-cameraPosition; float dist = length(v); v /= dist; float e = 5.0+dist*0.014, h = fine(w.xz);
         vec3 n = normalize(vec3(h-fine(w.xz+vec2(e,0.0)),e*1.15,h-fine(w.xz+vec2(0.0,e))));
-        float l = clamp(dot(n,uSun)*0.95+0.22,0.0,1.0), deep = smoothstep(16.0,62.0,h);
-        vec3 c = mix(mix(uMid,uZen,0.42)*mix(0.58,0.92,deep),uSunC*0.62+uHor*0.44,l*mix(0.35,1.0,deep));
-        c += uSunC*pow(max(dot(v,uSun),0.0),7.0)*0.32*deep;
+        // 잔 결은 부드러운 큰 굴곡에 살짝만 얹어서 천이 아니라 솜처럼 보이게 함. 섬의 그늘이 구름 위에 드리움
+        float E = e*5.0+16.0, H0 = seaH(w.xz,2.5); vec3 N = normalize(vec3(H0-seaH(w.xz+vec2(E,0.0),2.5),E*1.0,H0-seaH(w.xz+vec2(0.0,E),2.5))); n = normalize(mix(N,n,0.42));
+        float deep = smoothstep(14.0,60.0,h), sh = mix(0.30,1.0,farSoft(w+vec3(0.0,2.0,0.0),0.012)), nl = dot(n,uSun), l = clamp(nl*0.62+0.40,0.0,1.0)*sh, fw = max(dot(v,uSun),0.0);
+        float puff = texture2D(uN,(w.xz+vec2(uT*1.6,uT*0.7))/61.0).a*0.6+texture2D(uN,(w.xz+vec2(uT*1.6,uT*0.7))/23.0).a*0.4; l *= mix(1.0,0.80+0.40*puff,1.0/(1.0+dist*0.004));
+        vec3 dark = mix(uMid,uZen,0.46)*mix(0.50,0.98,deep)+uHor*0.10*deep, lite = uSunC*0.74+uHor*0.36; vec3 c = mix(dark,lite,l*l*(3.0-2.0*l)*mix(0.30,1.0,deep));
+        c += uSunC*(pow(fw,7.0)*0.34+pow(1.0-max(dot(n,-v),0.0),3.0)*pow(fw,2.0)*0.30)*deep*sh; // 해 쪽 구름은 가장자리가 빛남
         c = mix(c,airCol(v),airAmt(dist*0.8)*0.96);
         gl_FragColor = vec4(c,1.0);
       }`})));
@@ -113,9 +112,9 @@ export function buildSky(scene) {
     vertexShader: COMMON + SEA + `attribute vec4 aP; varying vec2 v; varying float k,a,soft; varying vec3 r;
       void main(){ v = uv; k = fract(aP.w*7.31); vec3 c = aP.xyz+vec3(sin(uT*0.02+k*6.3)*14.0,sin(uT*0.05+k*9.0)*2.0,cos(uT*0.017+k*4.0)*14.0); vec4 p = viewMatrix*vec4(c,1.0); float d = -p.z; a = smoothstep(14.0,80.0,d); p.xy += position.xy*aP.w*vec2(k>0.5?1.0:-1.0,1.0); r = c-cameraPosition; vec3 rt = vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x), up = vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y), q = c+(rt*position.x+up*position.y)*aP.w; soft = (q.y-(${CLOUD}.0-34.0+seaV(q.xz,14.0)))/18.0; gl_Position = projectionMatrix*p; }`,
     fragmentShader: COMMON + `uniform sampler2D uPuff; varying vec2 v; varying float k,a,soft; varying vec3 r;
-      void main(){ vec4 t = texture2D(uPuff,v); float dist = length(r); vec3 d = r/dist; float s = pow(max(dot(d,uSun),0.0),5.0);
-        vec3 c = mix(mix(uMid,uZen,0.25)*0.86,uSunC*0.52+uHor*0.52,smoothstep(0.52,0.92,t.r)) + uSunC*s*0.30*(1.0-t.a*0.5);
-        c = mix(c,airCol(d),airAmt(dist)*0.85); gl_FragColor = vec4(c,smoothstep(0.05,0.95,t.a)*a*0.86*smoothstep(0.02,0.30,v.y)*smoothstep(0.0,1.0,soft)); }`}))); puffs.renderOrder = 3;
+      void main(){ float id = floor(fract(k*17.3)*4.0); vec4 t = texture2D(uPuff,(vec2(mod(id,2.0),floor(id/2.0))+v)*0.5); float dist = length(r); vec3 d = r/dist; float s = pow(max(dot(d,uSun),0.0),5.0);
+        vec3 c = mix(mix(uMid,uZen,0.32)*0.86,uSunC*0.62+uHor*0.42,smoothstep(0.25,0.95,t.r)) + uSunC*s*0.30*(1.0-t.a*0.5);
+        c = mix(c,airCol(d),airAmt(dist)*0.85); gl_FragColor = vec4(c,smoothstep(0.05,0.95,t.a)*a*0.92*smoothstep(0.0,1.0,soft)); }`}))); puffs.renderOrder = 3;
 
   // 날리는 것들: 섬마다 눈·꽃잎·단풍잎·홀씨·모래·반딧불·은행잎·편지 조각
   const cnt = 620, fg = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1)); fg.instanceCount = cnt;
@@ -143,7 +142,7 @@ export function buildSky(scene) {
     [C(0.42, 0.39, 0.40), C(0.62, 0.58, 0.58), 0, 0.055, 0.35, 0.4], // 색을 잃은 섬: 재 같은 먼지
   ];
   let cur = HUB;
-  return {
+  return {puffs,
     drift(k, dt) { // 섬이 바뀌면 천천히 사라졌다가 새 잎으로 바뀜
       if (k < 0) k = 8; const K = drift.uK.value;
       if (k !== cur) { K.w = Math.max(0, K.w - dt * 0.8); if (K.w > 0.01) return; cur = k; }

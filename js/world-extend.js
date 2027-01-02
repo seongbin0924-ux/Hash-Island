@@ -20,7 +20,7 @@ const PART = {'00': 'a', '01': 'b', '001': 'c', '11': 'd'}; // 갈라지는 정�
 export function buildDoors(X) {
   const {G, scene, pos, tween, wait, talk, say, caption, busy, tone, SCALE, mail} = X;
   const sky = buildGateSky(scene, X.solids), dreams = Object.fromEntries(ALL.map(k => [k, dreamKey(scene, k, name(k))])), fly = new Set(), open = {a: 0, b: 0, c: 0, d: 0};
-  const quests = buildQuests(X, DREAMS.map(q => ({...q, tint: LETTER_TINT[q.key[0]]})), k => dreams[k], q => pick(q.key, q.lines, q.wish));
+  const quests = buildQuests(X, DREAMS.map(q => ({...q, tint: LETTER_TINT[q.key[0]]})), k => dreams[k], q => pick(q.key, q.lines, q.wish, q.isle));
   let E = fresh(), bag = [], placed = [], log = [], stage = 'off', seen = '', where = {}, shut = 0; const D = {cine: null, goal: null, song: 'gate'};
   const home = V(sky.land.x, 0, sky.land.z); home.y = sky.floor(home.x, home.z, SKY + 5);
   const atHome = () => Math.hypot(pos.x, pos.z) < 57 && pos.y > SKY - 6 && pos.y < SKY + 14, garden = () => pos.y > SKY - 8 && pos.y < SKY + 16 && Math.hypot(pos.x, pos.z) > 82 && Math.hypot(pos.x, pos.z) < 152 && sky.floor(pos.x, pos.z, pos.y + 1) > SKY - 12;
@@ -56,7 +56,7 @@ export function buildDoors(X) {
     D.goal = near?.k.goal ?? null; if (near) say(bag.length ? `꿈 ${bag.length}개를 받았어요` : `이웃 ${quests.left().length}명이 꿈을 만들고 있어요`, bag.length ? '더 들러도 되고, 지도에서 문 광장으로 돌아가도 돼요.' : up ? '하늘 문으로 정원을 구경해도 되고, 빛기둥이 솟은 섬으로 가도 돼요.' : '빛기둥이 솟은 섬을 마음대로 골라 가요. 지도에서 골라도 돼요.', '가까운 이웃에게 가기', ride(near.k.goal, near.q.title));
   }
   function map(list) { list(quests.left().map(r => ({isle: r.q.isle, text: `꿈 ${r.q.key}`, color: LETTER_TINT[r.q.key[0]], go: () => X.rideTo(r.k.goal, r.q.title)})), ['문 광장', () => X.rideTo(home, '문 광장으로')], bag.length ? `가진 꿈 ${bag.join(', ')}` : stage === 'end' ? '섬이나 문 광장을 누르면 바람을 타고 가요.' : '표시가 있는 섬에서 이웃이 꿈을 만들고 있어요. 누르면 바람을 타고 가요.'); }
-  async function pick(k, lines, wish) { const run = G.run; bag.push(k); D.save(); chipsUp(); busy(true); for (const [who, l] of lines) { await talk(who, [l]); if (run !== G.run) return; } busy(false); X.toast(wish, `${k} 꿈, 이름표 ${name(k)}`); seen = ''; prompt(); }
+  async function pick(k, lines, wish, isle) { const run = G.run; bag.push(k); D.save(); chipsUp(); busy(true); const near = await X.gather(isle, lines.map(([w, l]) => w || (l.includes('보리') ? '강아지 보리' : '')), dreams[k]); if (run !== G.run) return; D.cine = near?.cine ?? null; for (const [who, l, act] of lines) { if (act) near?.act(act); await talk(who, [l]); if (run !== G.run) return; } near?.done(); D.cine = null; busy(false); X.toast(wish, `${k} 꿈, 이름표 ${name(k)}`); seen = ''; prompt(); }
 
   // ---------- 꿈 보내기 ----------
   function view(o) { // 가운데 문들(안쪽 고리)과 정원들(바깥쪽), 문에서 정원으로 이어진 선
@@ -89,8 +89,8 @@ export function buildDoors(X) {
     const at = hk(k, E.t), b0 = E.D[at], s0 = sfx(E, b0), id0 = headOf(s0), a = doorAngle(at, E.t), ga = sky.angle(s0), dr = dreams[k], from = pos.clone().setY(pos.y + 2.4), gate = V(Math.cos(a) * RG, SKY + 3.7, Math.sin(a) * RG), seat = V(), c = V(), h0 = X.hour(), h1 = lerp(2.6, 7, (placed.length + 1) / TOTAL), oldAt = {...where}, n0 = E.B[b0].s.length, d = sky.doors[at]; let u = 0, bell = 0;
     bag.shift(); placed.push(k); dr.g.visible = true; dr.tag(E.t); fly.add(k); chipsUp(); if (n0 < 2) sky.seat(id0, n0, seat); else sky.mid(s0, seat).setY(SKY + 11);
     X.face(Math.PI / 2 - a); const sa = Math.atan2(seat.z, seat.x), rs = r => c.set(Math.cos(lerp(a, ga, smoothstep(r, RG, 100))) * r, 0, Math.sin(lerp(a, ga, smoothstep(r, RG, 100))) * r);
-    const last = Math.hypot(seat.x, seat.z) - 17, turn = Math.atan2(Math.sin(sa - a), Math.cos(sa - a));
-    D.cine = {k: 4, cut: true, focus: seat, f(e, l) { const v = ease(clamp((u - 0.34) / 0.66, 0, 1)), r = lerp(34, last, v), w = smoothstep(r, 48, last), b = a + turn * w; e.set(Math.cos(b) * r, SKY + 4.1 + w * 8, Math.sin(b) * r); l.copy(u < 0.34 ? gate : dr.at).lerp(seat, clamp((u - 0.34) / 0.66, 0, 1) ** 2 * 0.5); }}; // 꿈을 열 걸음 뒤에서 따라 카메라도 문을 지나감
+    const aim = V(seat.x, SKY + 2, seat.z), last = Math.hypot(seat.x, seat.z) - (n0 < 2 ? 17 : 32), turn = Math.atan2(Math.sin(sa - a), Math.cos(sa - a));
+    D.cine = {k: 4, cut: true, focus: seat, f(e, l) { const v = ease(clamp((u - 0.34) / 0.66, 0, 1)), r = lerp(34, last, v), w = smoothstep(r, 48, last), b = a + turn * w; e.set(Math.cos(b) * r, SKY + 4.1 + w * (n0 < 2 ? 8 : 13), Math.sin(b) * r); l.copy(u < 0.34 ? gate : dr.at).lerp(aim, clamp((u - 0.34) / 0.66, 0, 1) ** 2 * 0.6); }}; // 꿈을 열 걸음 뒤에서 따라 카메라도 문을 지나감
     caption(`${k}, 끝자리 ${bits(at, E.t)}번 문으로`); [4, 7, 9].forEach((s, i) => tone(SCALE[s] * 2, i * 0.16, 0.04, 2));
     await tween(3.4, t => { u = t; if (t < 0.34) { const e = ease(t / 0.34); dr.at.lerpVectors(from, gate, e); dr.at.y += Math.sin(e * Math.PI) * 2.5; } else { if (!bell) { bell = 1; tone(784, 0, 0.07, 2.4); tone(1175, 0.06, 0.05, 2.4); } const e = ease((t - 0.34) / 0.66), r = lerp(RG, Math.hypot(seat.x, seat.z), e); rs(r); dr.at.set(c.x, lerp(gate.y, seat.y, e) + Math.sin(e * Math.PI) * 6, c.z); if (e > 0.8) dr.at.lerp(seat, (e - 0.8) / 0.2); } d.r.material.uniforms.uOn.value = 1 - 0.92 * smoothstep(t, 0.12, 0.3) * (1 - smoothstep(t, 0.93, 1)); d.p.material.uniforms.uOpen.value = 1 + 0.6 * Math.exp(-(((t - 0.34) * 9) ** 2)); X.hour(lerp(h0, h1, t * 0.3)); }); if (run !== G.run) return;
     const t0 = E.t, info = insert(k); tone(1047, 0, 0.08, 2.6);
@@ -105,7 +105,7 @@ export function buildDoors(X) {
     }
     // ② 꽉 찬 정원만 둘로
     const s1 = [0, 1].map(v => v + s0), key = PART[s0], ids = s1.map(headOf), nid = ids.find(i => i !== id0), g = sky.mid(s0), g1 = s1.map(s => sky.angle(s)), mine = E.D.map((b, i) => [i, sfx(E, b)]).filter(([, s]) => s1.includes(s)); let t2 = 0, beat = 0, said = 0; seats(); const go = Object.keys(where).filter(x => info.moves.some(m => m.k === x)), start = {}, end = V(), was = V(); for (const x of go) { fly.add(x); start[x] = oldAt[x]; }
-    const oa = g1[0] < g1[1] ? 1 : -1; D.cine = {k: 2.3, cut: true, focus: g, f(e, l) { const w = ga + 0.34 - t2 * 0.5, r = 118 - (tall() ? 92 : 56) - smoothstep(t2, 0.1, 0.7) * 8; e.set(Math.cos(w) * r, SKY + 20 + smoothstep(t2, 0.1, 0.7) * 9, Math.sin(w) * r); l.set(g.x, SKY + 1, g.z); }};
+    const oa = g1[0] < g1[1] ? 1 : -1; D.cine = {k: 2.3, cut: true, focus: g, f(e, l) { if (tall()) /* 세로 화면: 갈라지는 둘이 위아래로 보이게 옆에서 */ { const s = smoothstep(t2, 0.1, 0.7), n = 62 + s * 26; e.set(g.x * 0.86 - Math.sin(ga) * n, SKY + 30 + s * 26, g.z * 0.86 + Math.cos(ga) * n); l.set(g.x, SKY - 2, g.z); return; } const w = ga + 0.34 - t2 * 0.5, r = 118 - 60 - smoothstep(t2, 0.1, 0.7) * (s0 === '01' ? 24 : 14); e.set(Math.cos(w) * r, SKY + 20 + smoothstep(t2, 0.1, 0.7) * 9, Math.sin(w) * r); l.set(g.x, SKY + 1, g.z); }};
     caption(`꽉 찬 ${s0}번 정원만 둘로 나뉘어요` + (info.to > info.from ? '' : fast));
     await tween(X.calm ? 0.8 : 9, t => { t2 = t; const o = ease(clamp((t - 0.24) / 0.36, 0, 1)); sky.crack(s0, clamp(t / 0.22, 0, 1) * (1 - smoothstep(t, 0.7, 1))); open[key] = o; sky.spread(open); sky.grow(nid, clamp((t - 0.42) / 0.36, 0, 1)); if (t < 0.55) X.jolt(t < 0.26 ? 0.05 + t * 0.16 : 0.09 * (1 - (t - 0.26) / 0.29), true); const bt = Math.floor(t * 34); if (bt > beat) { beat = bt; if (t < 0.3) X.thud(0.25 + t); }
       for (const [i, s] of mine) sky.doors[i].r.material.uniforms.uB.value = lerp(ga, sky.angle(s), o);

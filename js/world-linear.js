@@ -63,10 +63,10 @@ export function buildStars(X) {
   function map(list) { // 지도에서 고르면 바로 그리로 감
     list([...quests.left().map(r => ({isle: r.q.isle, text: `★ ${r.q.key}`, color: LETTER_TINT[r.q.key[0]], go: () => X.rideTo(r.k.goal, r.q.title)}))], ['별 등대', () => X.rideTo(home, '별 등대로')], bag.length ? `주운 별 ${bag.join(', ')}` : stage === 'end' ? '섬이나 별 등대를 누르면 바람을 타고 가요.' : '★이 있는 섬에 별이 떨어져 있어요. 누르면 바람을 타고 가요.');
   }
-  async function pick(k, lines, wish) { // 별을 주움
-    const run = G.run; bag.push(k); D.save(); chipsUp(); if (lines) { busy(true); for (const [who, l] of lines) { await talk(who, [l]); if (run !== G.run) return; } busy(false); } X.toast(wish, `${k} 별에 담긴 소원, 이름표 ${name(k)}`); seen = ''; prompt();
+  async function pick(k, lines, wish, isle) { // 별을 주움
+    const run = G.run; bag.push(k); D.save(); chipsUp(); if (lines) { busy(true); const near = await X.gather(isle, lines.map(([w, l]) => w || (l.includes('보리') ? '강아지 보리' : '')), stars[k]); if (run !== G.run) return; D.cine = near?.cine ?? null; for (const [who, l, act] of lines) { if (act) near?.act(act); await talk(who, [l]); if (run !== G.run) return; } near?.done(); D.cine = null; busy(false); } X.toast(wish, `${k} 별에 담긴 소원, 이름표 ${name(k)}`); seen = ''; prompt();
   }
-  function found(q) { pick(q.key, q.lines, q.wish); }
+  function found(q) { pick(q.key, q.lines, q.wish, q.isle); }
 
   // ---------- 별 걸기 ----------
   const nodes = (hot, extra = {}) => L.B.map((b, id) => ({id, a: slotAngle(id) + (L.B[(id & 3) + 4] ? (id < 4 ? -0.39 : 0.39) : 0), r: 38, bits: num(L, id), name: sky.names[id], color: COLOR[id & 3], sub: chips([...b.s, ...b.o], 2, hot), cls: extra[id] ?? ''}));
@@ -103,7 +103,7 @@ export function buildStars(X) {
     caption('자리가 없어서 줄에 매달렸어요. 등대가 움직여요'); X.thud(0.4); await wait(1.8); if (run !== G.run) return;
     // 등대 차례인 섬이 갈라짐
     const all = L.B.reduce((s, b) => s + b.s.length + b.o.length, 0), q = L.q, qa = slotAngle(q), before = {}, info = split(L), wrapR = info.wrap; for (const m of info.moves) before[m.k] = where[m.k]; log.push({k, at, i: info.i, n: info.moves.length, all}); const cm = V(Math.cos(qa) * 86, SKY + 2, Math.sin(qa) * 86); let t1 = 0, s1 = 0, bell = 0;
-    for (const m of info.moves) fly.add(m.k); const old = Object.fromEntries(info.moves.map(m => [m.k, V()])); D.cine = {k: 2.2, cut: true, focus: cm, f(e, l) { const b = qa + 0.5 - t1 * 0.62, r = (tall() ? -34 : 22) - smoothstep(t1, 0.2, 0.7) * 10; e.set(Math.cos(b) * r, SKY + 17 + smoothstep(t1, 0.1, 0.7) * 11, Math.sin(b) * r); l.copy(cm); l.y -= 1; }};
+    for (const m of info.moves) fly.add(m.k); const old = Object.fromEntries(info.moves.map(m => [m.k, V()])); D.cine = {k: 2.2, cut: true, focus: cm, f(e, l) { if (tall()) { const s = smoothstep(t1, 0.1, 0.7), n = 50 + s * 20; e.set(cm.x * 0.86 - Math.sin(qa) * n, SKY + 26 + s * 20, cm.z * 0.86 + Math.cos(qa) * n); l.set(cm.x, SKY - 1, cm.z); return; } const b = qa + 0.5 - t1 * 0.62, r = 22 - smoothstep(t1, 0.2, 0.7) * 10; e.set(Math.cos(b) * r, SKY + 17 + smoothstep(t1, 0.1, 0.7) * 11, Math.sin(b) * r); l.copy(cm); l.y -= 1; }};
     caption(`불빛이 가리키던 ${bits(q, info.r)}번 섬이 둘로 갈라져요` + (X.mobile ? '' : ' (Space를 누르고 있으면 빨리)')); let said = 0;
     await tween(X.calm ? 0.8 : 12, t => {
       t1 = t; sky.open(q, t); sky.bright.value = 1 - 0.85 * smoothstep(t, 0, 0.1) * (1 - smoothstep(t, 0.95, 1)); X.hour(lerp(h0, h1, 0.4 + t * 0.6)); const shakeV = t < 0.26 ? 0.05 + t * 0.16 : t < 0.72 ? 0.05 * (1 - (t - 0.26) / 0.46) : 0; if (shakeV) X.jolt(shakeV, true); const beat = Math.floor(t * 40); if (beat > s1) { s1 = beat; if (t < 0.3) X.thud(0.25 + t); }
